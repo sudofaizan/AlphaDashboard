@@ -1,0 +1,2813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AlphaFX Accumulative Profit</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#0b0f14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="apple-touch-icon" href="/static/icon-192.png" />
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --panel: #121820;
+      --border: #243044;
+      --text: #e8edf5;
+      --muted: #8b9cb3;
+      --green: #3ddc84;
+      --red: #ff6b6b;
+      --gold: #f0b429;
+      --blue: #4dabf7;
+      --mono: "Cascadia Code", Consolas, monospace;
+      --font: "Segoe UI", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; }
+    header {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem;
+      padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); background: var(--panel);
+    }
+    h1 { font-size: 1.15rem; font-weight: 600; letter-spacing: .02em; }
+    h1 span { color: var(--gold); font-weight: 400; font-size: .85rem; margin-left: .5rem; }
+    .tabs { display: flex; gap: .5rem; }
+    .tabs button {
+      background: transparent; border: 1px solid var(--border); color: var(--muted);
+      padding: .45rem 1rem; border-radius: 6px; cursor: pointer; font-size: .85rem;
+    }
+    .tabs button.active { border-color: var(--gold); color: var(--gold); background: rgba(240,180,41,.08); }
+    .live-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block;
+      margin-right: .35rem;
+    }
+    .live-dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 1.5s infinite; }
+    @keyframes pulse { 50% { opacity: .5; } }
+    main { padding: 1.25rem 1.5rem; max-width: 1400px; margin: 0 auto; }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .85rem; margin-bottom: 1.25rem;
+    }
+    .stat {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.1rem;
+    }
+    .stat label { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+    .stat .v { font-size: 1.65rem; font-weight: 600; margin-top: .35rem; font-family: var(--mono); }
+    .stat .v.pos { color: var(--green); }
+    .stat .v.neg { color: var(--red); }
+    .stat .v.inr-dual { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.55rem; line-height: 1.25; }
+    .inr-side { font-size: 0.78em; font-weight: 600; color: var(--muted); white-space: nowrap; }
+    .stat .v .inr-side { font-size: 0.88em; }
+    .stat .v.pos .inr-side, .num.pos .inr-side { color: #6ee7a0; }
+    .stat .v.neg .inr-side, .num.neg .inr-side { color: #f5a5a5; }
+    table {
+      width: 100%; border-collapse: collapse; font-size: .88rem; background: var(--panel);
+      border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+    }
+    th, td { padding: .65rem .85rem; text-align: left; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; background: #0e131a; }
+    tr:last-child td { border-bottom: none; }
+    tr.offline td { opacity: .55; }
+    .num { font-family: var(--mono); text-align: right; }
+    .num.pos { color: var(--green); }
+    .num.neg { color: var(--red); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .settings-box {
+      max-width: 520px; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 1.25rem;
+    }
+    .settings-box label { display: block; font-size: .75rem; color: var(--muted); margin: .65rem 0 .25rem; }
+    .settings-box input {
+      width: 100%; padding: .55rem .65rem; border-radius: 6px; border: 1px solid var(--border);
+      background: #0e131a; color: var(--text); font-family: var(--mono); font-size: .85rem;
+    }
+    .btn {
+      margin-top: .85rem; padding: .55rem 1rem; border-radius: 6px; border: none; cursor: pointer;
+      font-weight: 600; font-size: .85rem;
+    }
+    .btn-gold { background: var(--gold); color: #1a1200; padding: .45rem .85rem; font-size: .82rem; font-weight: 600; border: none; border-radius: 6px; cursor: pointer; }
+    .btn-red { background: var(--red); color: #fff; padding: .45rem .85rem; font-size: .82rem; font-weight: 600; border: none; border-radius: 6px; cursor: pointer; opacity: 1; }
+    .btn-red:hover { filter: brightness(1.08); }
+    .btn-red-outline {
+      background: rgba(255,107,107,.08); border: 1px solid var(--red); color: #ffb4b4;
+      padding: .45rem .85rem; font-size: .82rem; font-weight: 600; border-radius: 6px; cursor: pointer; opacity: 1;
+    }
+    .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--muted); padding: .35rem .6rem; font-size: .78rem; cursor: pointer; border-radius: 6px; }
+    .btn-mini { padding: .28rem .5rem; font-size: .72rem; }
+    .btn-gold:disabled { opacity: .45; cursor: not-allowed; }
+    .act-row { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+    .server-list { margin-top: 1.25rem; }
+    .server-row {
+      display: flex; justify-content: space-between; align-items: center; gap: .5rem;
+      padding: .5rem 0; border-bottom: 1px solid var(--border);
+    }
+    .hint { font-size: .78rem; color: var(--muted); margin-top: .5rem; line-height: 1.45; }
+    .ts { font-size: .75rem; color: var(--muted); font-family: var(--mono); }
+    .journal {
+      margin-top: 1.5rem; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 1.1rem 1.25rem;
+    }
+    .journal-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem; align-items: flex-start; margin-bottom: 1rem; }
+    .journal-head h2 { font-size: 1rem; font-weight: 600; }
+    .journal-head p { font-size: .78rem; color: var(--muted); margin-top: .25rem; }
+    .journal-nav { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
+    .journal-nav .month-title { font-weight: 600; min-width: 9rem; text-align: center; }
+    .journal-summary { text-align: right; font-family: var(--mono); font-size: .85rem; }
+    .journal-summary .pos { color: var(--green); }
+    .journal-summary .neg { color: var(--red); }
+    .badge { display: inline-block; font-size: .68rem; text-transform: uppercase; letter-spacing: .06em;
+      border: 1px solid var(--border); padding: .2rem .45rem; border-radius: 4px; color: var(--muted); margin-left: .5rem; }
+    .cal-wrap { overflow-x: auto; }
+    .cal { display: grid; grid-template-columns: repeat(7, minmax(72px, 1fr)); gap: .45rem; min-width: 560px; }
+    .cal-dow { font-size: .68rem; color: var(--muted); text-transform: uppercase; text-align: center; padding: .25rem; }
+    .cal-cell {
+      min-height: 72px; border-radius: 8px; border: 1px solid var(--border); background: #0e131a;
+      padding: .4rem .45rem; position: relative;
+    }
+    .cal-cell.empty { opacity: .35; border-style: dashed; }
+    .cal-cell.today { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(240,180,41,.25); }
+    .cal-cell.win { background: rgba(61,220,132,.12); border-color: rgba(61,220,132,.35); }
+    .cal-cell.loss { background: rgba(255,107,107,.1); border-color: rgba(255,107,107,.35); }
+    .cal-day { font-size: .72rem; color: var(--muted); }
+    .cal-pl { font-family: var(--mono); font-size: .82rem; font-weight: 600; margin-top: .35rem; }
+    .cal-pl.inr-dual { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.12rem 0.35rem; line-height: 1.2; }
+    .cal-pl .inr-side { font-size: 0.8em; font-weight: 600; }
+    .cal-pl.pos { color: var(--green); }
+    .cal-pl.neg { color: var(--red); }
+    .journal-summary .inr-side { font-size: 0.92em; margin-left: 0.35rem; }
+    .cal-trades { font-size: .68rem; color: var(--muted); margin-top: .15rem; }
+    .pnl-panel { margin-top: 1.25rem; }
+    .pnl-chart-wrap {
+      position: relative; height: 300px; width: 100%;
+      background: #0a0e14; border: 1px solid var(--border); border-radius: 8px; padding: .5rem .35rem .35rem;
+    }
+    .pnl-legend {
+      display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin: .65rem 0 .5rem; font-size: .78rem;
+    }
+    .pnl-legend label {
+      display: inline-flex; align-items: center; gap: .35rem; cursor: pointer; color: var(--muted);
+    }
+    .pnl-legend label.on { color: var(--text); }
+    .pnl-legend .swatch {
+      width: 10px; height: 10px; border-radius: 2px; display: inline-block;
+    }
+    .pnl-stats {
+      font-family: var(--mono); font-size: .78rem; color: var(--muted); text-align: right;
+    }
+    .pnl-stats b { color: var(--text); }
+    .pnl-slot-table { width: 100%; font-size: .78rem; margin: .5rem 0; border-collapse: collapse; }
+    .pnl-slot-table th { font-size: .68rem; padding: .35rem .4rem; }
+    .pnl-slot-table td { padding: .35rem .25rem; vertical-align: middle; }
+    .pnl-slot-table input {
+      width: 100%; min-width: 3.5rem; padding: .35rem .4rem; border-radius: 4px;
+      border: 1px solid var(--border); background: #0e131a; color: var(--text); font-family: var(--mono); font-size: .75rem;
+    }
+    .pnl-slot-table input.comment-in { min-width: 6rem; font-family: var(--font); }
+    .pnl-timebar {
+      display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .35rem 0 .65rem;
+    }
+    .pnl-timebar button {
+      background: #0e131a; border: 1px solid var(--border); color: var(--muted);
+      padding: .32rem .65rem; border-radius: 6px; font-size: .75rem; cursor: pointer;
+    }
+    .pnl-timebar button.active { border-color: var(--gold); color: var(--gold); background: rgba(240,180,41,.1); }
+    .pnl-timebar input[type="datetime-local"] {
+      padding: .28rem .45rem; border-radius: 6px; border: 1px solid var(--border);
+      background: #0e131a; color: var(--text); font-family: var(--mono); font-size: .72rem;
+    }
+    .pnl-view-toggles { display: flex; gap: .35rem; flex-wrap: wrap; margin-left: auto; }
+    .pos-table { margin-top: 1.25rem; font-size: .82rem; }
+    .pos-table td.type-buy { color: var(--green); }
+    .pos-table td.type-sell { color: var(--red); }
+    .pos-filter { margin: .5rem 0; display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+    .pos-filter select {
+      padding: .35rem .5rem; border-radius: 6px; border: 1px solid var(--border);
+      background: #0e131a; color: var(--text); font-size: .78rem;
+    }
+    .dash-account-select {
+      padding: .4rem .55rem; border-radius: 6px; border: 1px solid var(--border);
+      background: #0e131a; color: var(--text); font-size: .82rem; min-width: 9rem;
+    }
+    .dash-account-label { font-size: .75rem; color: var(--muted); display: inline-flex; align-items: center; gap: .4rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>AlphaFX <span>Accumulative Profit Dashboard</span></h1>
+      <div class="ts" id="lastUpdate">—</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap">
+      <label class="dash-account-label" title="Filter dashboard stats, calendar, charts, and positions">
+        Account
+        <select id="dashAccountFilter" class="dash-account-select" aria-label="Dashboard account filter">
+          <option value="">ALL</option>
+        </select>
+      </label>
+      <span><span class="live-dot" id="liveDot"></span><span id="wsStatus">Connecting…</span></span>
+      <label style="font-size:.78rem;color:var(--muted);display:inline-flex;align-items:center;gap:.35rem;cursor:pointer" title="Beeps only while Safari is open in foreground">
+        <input type="checkbox" id="pnlSoundEnabled" checked />
+        PnL sounds (tab open)
+      </label>
+      <label style="font-size:.78rem;color:var(--muted);display:inline-flex;align-items:center;gap:.35rem;cursor:pointer" title="Best-effort: may help sounds in background on some devices — lock screen alerts use Web Push in Settings">
+        <input type="checkbox" id="pnlBgKeepalive" />
+        Background keepalive
+      </label>
+      <span id="pnlSoundStatus" class="hint" style="margin:0;font-size:.72rem;max-width:14rem"></span>
+      <nav class="tabs">
+        <button type="button" class="active" data-tab="dashboard">Dashboard</button>
+        <button type="button" data-tab="settings">Settings</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section id="panelDashboard" class="panel active">
+      <div class="dash-view-bar" style="display:flex;flex-wrap:wrap;gap:.75rem 1.25rem;margin-bottom:1rem;align-items:center;padding:.65rem .85rem;background:var(--panel);border:1px solid var(--border);border-radius:10px">
+        <label class="dash-account-label" style="font-size:.85rem;color:var(--text);font-weight:600" title="Stats, calendar, charts &amp; positions for one account or ALL combined">
+          View account
+          <select id="dashAccountFilterMain" class="dash-account-select" style="min-width:11rem;font-size:.88rem" aria-label="Dashboard account filter">
+            <option value="">ALL (combined)</option>
+          </select>
+        </label>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem;align-items:center">
+        <button type="button" class="btn-gold" id="btnV13StartAll" title="Uses V1.3 saved config per VPS">Start V1.3 all</button>
+        <button type="button" class="btn-gold" id="btnV14StartAll" title="Uses V1.4 saved config (max 2 pendings)">Start V1.4 all</button>
+        <button type="button" class="btn-red" id="btnV13StopAll" title="Drain V1.3 and V1.4 — finish open grid, no new HA setups">Stop all (drain)</button>
+        <button type="button" class="btn-red-outline" id="btnV13StopCloseAll" title="Stop orchestrator and close basket now">Stop all &amp; close</button>
+        <button type="button" class="btn-ghost" id="btnHedgeLockAll" title="Requires admin key in Settings">Hedge lock all</button>
+        <button type="button" class="btn-ghost" id="btnHedgeResumeKeepAll" title="Keep hedge leg; deploy L+1 grid">Resume all (keep hedge)</button>
+        <button type="button" class="btn-ghost" id="btnHedgeResumeCloseAll" title="Close hedge leg then L+1">Resume all (close hedge)</button>
+        <span class="hint" id="v13ToolbarHint" style="margin:0">Start needs <a href="/manager/" target="_blank" rel="noopener" style="color:var(--gold)">Manager — Save V1.3 or V1.4 settings</a> per VPS · Admin key in Settings tab</span>
+      </div>
+      <div class="grid" id="totalsGrid">
+        <div class="stat"><label>Accounts online</label><div class="v" id="tOnline">—</div></div>
+        <div class="stat"><label>Total balance (at risk)</label><div class="v" id="tBalance">—</div></div>
+        <div class="stat"><label>Combined floating P/L</label><div class="v" id="tFloat">—</div></div>
+        <div class="stat"><label>Closed profit today</label><div class="v" id="tToday">—</div></div>
+        <div class="stat"><label>Active positions</label><div class="v" id="tPos">—</div></div>
+        <div class="stat"><label>Servers configured</label><div class="v" id="tConfigured">—</div></div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Account</th>
+            <th>Host</th>
+            <th class="num">Balance</th>
+            <th class="num">Floating P/L</th>
+            <th class="num">Closed today</th>
+            <th class="num">Positions</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="acctBody">
+          <tr><td colspan="8" style="color:var(--muted)">Waiting for data…</td></tr>
+        </tbody>
+      </table>
+
+      <section class="journal pos-table" aria-label="Active positions">
+        <div class="journal-head">
+          <div>
+            <h2>Active positions</h2>
+            <p>Open MT5 legs across all online accounts — refreshed every ~3s</p>
+          </div>
+          <div class="pnl-stats" id="posStats">—</div>
+        </div>
+        <div class="pos-filter">
+          <label style="font-size:.78rem;color:var(--muted)">Account
+            <select id="posFilterAccount"><option value="">All accounts</option></select>
+          </label>
+          <label style="font-size:.78rem;color:var(--muted)">Symbol
+            <select id="posFilterSymbol"><option value="">All symbols</option></select>
+          </label>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Account</th>
+              <th>Ticket</th>
+              <th>Symbol</th>
+              <th>Side</th>
+              <th class="num">Vol</th>
+              <th class="num">Open</th>
+              <th class="num">Current</th>
+              <th class="num">SL</th>
+              <th class="num">TP</th>
+              <th class="num">P/L</th>
+              <th>Magic</th>
+            </tr>
+          </thead>
+          <tbody id="posBody">
+            <tr><td colspan="11" style="color:var(--muted)">Waiting for data…</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="journal pnl-panel" aria-label="Floating P/L history">
+        <div class="journal-head">
+          <div>
+            <h2>Floating P/L history</h2>
+            <p>All-time on server (~1 sample/s live) · pick a time window · combined + per-account series</p>
+          </div>
+          <div class="pnl-stats" id="pnlStats">Samples: 0 · window —</div>
+        </div>
+        <div class="pnl-timebar" id="pnlTimebar">
+          <button type="button" data-pnl-range="1h">1h</button>
+          <button type="button" data-pnl-range="12h" class="active">12h</button>
+          <button type="button" data-pnl-range="24h">24h</button>
+          <button type="button" data-pnl-range="7d">7d</button>
+          <button type="button" data-pnl-range="30d">30d</button>
+          <button type="button" data-pnl-range="all">All time</button>
+          <span style="font-size:.72rem;color:var(--muted)">From</span>
+          <input type="datetime-local" id="pnlFrom" aria-label="Chart from" />
+          <span style="font-size:.72rem;color:var(--muted)">To</span>
+          <input type="datetime-local" id="pnlTo" aria-label="Chart to" />
+          <button type="button" class="btn-ghost btn-mini" id="pnlApplyCustom">Apply</button>
+          <div class="pnl-view-toggles">
+            <button type="button" class="btn-ghost btn-mini" id="pnlShowCombined">Combined</button>
+            <button type="button" class="btn-ghost btn-mini" id="pnlShowAllAccounts">All accounts</button>
+            <button type="button" class="btn-ghost btn-mini" id="pnlShowCombinedPlus">Combined + each</button>
+          </div>
+        </div>
+        <div class="pnl-legend" id="pnlLegend"></div>
+        <div class="pnl-chart-wrap">
+          <canvas id="pnlChart" aria-label="Floating profit and loss chart"></canvas>
+        </div>
+      </section>
+
+      <section class="journal pnl-panel" aria-label="Equity history">
+        <div class="journal-head">
+          <div>
+            <h2>Equity history</h2>
+            <p>Equity and balance · dashed = balance · <b>1h</b> view labels each balance step (+$ and ₹ basket close)</p>
+          </div>
+          <div class="pnl-stats" id="eqStats">Samples: 0 · window —</div>
+        </div>
+        <div class="pnl-timebar" id="eqTimebar">
+          <button type="button" data-eq-range="1h">1h</button>
+          <button type="button" data-eq-range="12h" class="active">12h</button>
+          <button type="button" data-eq-range="24h">24h</button>
+          <button type="button" data-eq-range="7d">7d</button>
+          <button type="button" data-eq-range="30d">30d</button>
+          <button type="button" data-eq-range="all">All time</button>
+          <span style="font-size:.72rem;color:var(--muted)">From</span>
+          <input type="datetime-local" id="eqFrom" aria-label="Equity chart from" />
+          <span style="font-size:.72rem;color:var(--muted)">To</span>
+          <input type="datetime-local" id="eqTo" aria-label="Equity chart to" />
+          <button type="button" class="btn-ghost btn-mini" id="eqApplyCustom">Apply</button>
+          <div class="pnl-view-toggles">
+            <button type="button" class="btn-ghost btn-mini" id="eqShowCombined">Combined</button>
+            <button type="button" class="btn-ghost btn-mini" id="eqShowAllAccounts">All accounts</button>
+            <button type="button" class="btn-ghost btn-mini" id="eqShowCombinedPlus">Combined + each</button>
+          </div>
+          <span style="width:1px;height:1.2rem;background:var(--border);margin:0 .25rem"></span>
+          <label style="font-size:.78rem;color:var(--text);display:inline-flex;align-items:center;gap:.35rem;cursor:pointer">
+            <input type="checkbox" id="eqMetricEquity" checked />
+            Equity
+          </label>
+          <label style="font-size:.78rem;color:var(--text);display:inline-flex;align-items:center;gap:.35rem;cursor:pointer">
+            <input type="checkbox" id="eqMetricBalance" checked />
+            Balance
+          </label>
+        </div>
+        <div class="pnl-legend" id="eqLegend"></div>
+        <div class="pnl-chart-wrap">
+          <canvas id="eqChart" aria-label="Equity chart"></canvas>
+        </div>
+      </section>
+
+      <section class="journal" aria-label="Trading journal">
+        <div class="journal-head">
+          <div>
+            <h2>Trading journal</h2>
+            <p>Daily realised P/L (IST) — summed across all connected accounts</p>
+          </div>
+          <div class="journal-summary">
+            <div>Monthly <span id="jMonthTotal" class="pos">—</span>
+              <span class="badge" id="jTradingDays">TRADING DAYS: —</span>
+            </div>
+          </div>
+        </div>
+        <div class="journal-nav" style="margin-bottom:.85rem">
+          <button type="button" class="btn-ghost" id="jToday">Today</button>
+          <button type="button" class="btn-ghost" id="jPrev" aria-label="Previous month">‹</button>
+          <span class="month-title" id="jMonthLabel">—</span>
+          <button type="button" class="btn-ghost" id="jNext" aria-label="Next month">›</button>
+        </div>
+        <div class="cal-wrap">
+          <div class="cal" id="calGrid"></div>
+        </div>
+      </section>
+    </section>
+
+    <section id="panelSettings" class="panel">
+      <div class="settings-box">
+        <h2 style="font-size:1rem;margin-bottom:.5rem">MT5 API servers</h2>
+        <p class="hint">Stored on this dashboard backend (read-only on Dashboard tab). Each entry is an MT5 VPS <code>host:8080</code>.</p>
+        <label>Admin key (for add/remove)</label>
+        <input id="adminKey" type="password" placeholder="alphafx-accum-admin" autocomplete="off" />
+        <label>Server address</label>
+        <input id="newHost" type="text" placeholder="54.254.196.170:8080" />
+        <label>Label (optional)</label>
+        <input id="newLabel" type="text" placeholder="Singapore VPS" />
+        <label>MT5 API key (optional)</label>
+        <input id="newApiKey" type="password" placeholder="default: alphafx" autocomplete="off" />
+        <button type="button" class="btn btn-gold" id="btnAdd">Add server</button>
+        <div class="server-list" id="serverList"></div>
+        <p class="hint" id="settingsMsg"></p>
+      </div>
+      <div class="settings-box" style="margin-top:1rem;max-width:520px">
+        <h2 style="font-size:1rem;margin-bottom:.5rem">Auto hedge lock (6060 backend)</h2>
+        <p class="hint">6060 systemd poll (~1s) — no browser tab. Same API as <b>Hedge lock all</b>: <code>hedgeLock</code> / <code>hedgeResume</code> per VPS float from MT5 health.</p>
+        <label style="display:flex;align-items:center;gap:.5rem;margin-top:.65rem;color:var(--text);font-size:.85rem">
+          <input type="checkbox" id="ahEnabled" />
+          Auto hedge when floating <b>profit</b> ≥
+        </label>
+        <label>Profit threshold ($)</label>
+        <input id="ahThreshold" type="number" step="1" min="1" value="500" />
+        <label style="display:flex;align-items:center;gap:.5rem;margin-top:.85rem;color:var(--text);font-size:.85rem">
+          <input type="checkbox" id="ahLossEnabled" />
+          Auto hedge when floating <b>loss</b> ≥ (float ≤ −$…)
+        </label>
+        <label>Loss hedge threshold ($) — 500 → float ≤ −$500</label>
+        <input id="ahLossThreshold" type="number" step="1" min="1" value="500" />
+        <label>Auto-resume after (minutes)</label>
+        <input id="ahResumeMin" type="number" step="1" min="1" value="15" />
+        <label>Auto-resume mode (after timer)</label>
+        <select id="ahResumeMode" style="max-width:100%">
+          <option value="keep">Keep hedge leg + deploy L+1 grid (lock float)</option>
+          <option value="close">Close hedge leg + deploy L+1 grid</option>
+        </select>
+        <p class="hint" style="margin-top:.35rem">On <b>hedge lock</b> (manual or auto), VPS clears <b>TP</b> on open grid legs so TP cannot break the hedge.</p>
+        <label style="display:flex;align-items:center;gap:.5rem;margin-top:.65rem;color:var(--text);font-size:.85rem">
+          <input type="checkbox" id="ahV13Off" checked />
+          Try hedge even if V1.3 orchestrator is off (needs open grid legs on VPS)
+        </label>
+        <p class="hint" style="margin-top:.5rem">Uses the <b>Admin key</b> field at the top of Settings (EC2 default: <code>alphafx-accum-admin</code>).</p>
+        <button type="button" class="btn btn-gold" id="btnSaveAutoHedge">Save auto-hedge rules</button>
+        <p class="hint" id="autoHedgeMsg" style="color:var(--gold);min-height:1.2em"></p>
+      </div>
+      <div class="settings-box" style="margin-top:1rem;max-width:520px">
+        <h2 style="font-size:1rem;margin-bottom:.5rem">RMS — risk management (6060 backend)</h2>
+        <p class="hint">Runs on the 6060 server while systemd is up — no browser needed. Per VPS: when <b>floating P/L ≤ −$threshold</b>, calls <code>inverseGridV13/stop</code> (drain). After the cooldown, calls <code>start</code> again.</p>
+        <label style="display:flex;align-items:center;gap:.5rem;margin-top:.65rem;color:var(--text);font-size:.85rem">
+          <input type="checkbox" id="rmsEnabled" />
+          Enable auto drain when floating loss ≥
+        </label>
+        <label>Loss threshold ($) — e.g. 50 means float ≤ −$50</label>
+        <input id="rmsLossUsd" type="number" step="1" min="1" value="50" />
+        <label>Auto-start V1.3 again after (minutes)</label>
+        <input id="rmsResumeMin" type="number" step="1" min="1" value="15" />
+        <label style="display:flex;align-items:center;gap:.5rem;margin-top:.65rem;color:var(--text);font-size:.85rem">
+          <input type="checkbox" id="rmsV13Off" />
+          Drain even if V1.3 orchestrator already off (re-assert stop on VPS)
+        </label>
+        <button type="button" class="btn btn-gold" id="btnSaveRms">Save RMS rules</button>
+        <p class="hint" id="rmsMsg"></p>
+      </div>
+      <div class="settings-box" style="margin-top:1rem;max-width:920px">
+        <h2 style="font-size:1rem;margin-bottom:.5rem">Floating P/L sound — condition slots</h2>
+        <p class="hint">First matching row wins (top → bottom) · <b>0 sec beep</b> = pause · blank From/To = ±∞ · <b>From and To order does not matter</b> — we match <b>lower ≤ float &lt; upper</b> (saved exactly as you type) · e.g. <b>−10</b> and <b>−50</b> catches −$30</p>
+        <label>Volume (0.01–1)</label>
+        <input id="psVolume" type="number" step="0.01" min="0.01" max="1" value="0.12" style="max-width:8rem" />
+        <div style="overflow-x:auto;margin-top:.65rem">
+          <table class="pnl-slot-table">
+            <thead>
+              <tr>
+                <th>Comment</th>
+                <th>From $</th>
+                <th>To $</th>
+                <th>Beep (s)</th>
+                <th>Every (s)</th>
+                <th>Hz</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="pnlSoundSlotsBody"></tbody>
+          </table>
+        </div>
+        <button type="button" class="btn-ghost" id="btnAddPnlSoundSlot" style="margin-top:.5rem">+ Add slot</button>
+        <button type="button" class="btn btn-gold" id="btnSavePnlSound">Save sound slots</button>
+        <p class="hint" id="pnlSoundSettingsMsg"></p>
+        <hr style="border:none;border-top:1px solid var(--border);margin:1.25rem 0" />
+        <h3 style="font-size:.95rem;margin-bottom:.35rem">Push events (Web Push · separate from sound slots)</h3>
+        <p class="hint">6060 polls ~1/s on <b>combined floating P/L</b>. Each level fires <b>once</b> until float recovers above <b>stable</b> for the hold time — then <b>EQUITY IS STABLE NOW!!</b> and levels reset. Balance ≤ 0 → <b>ACCOUNT (name) is RIP!</b> (once per account until balance &gt; 0).</p>
+        <label style="display:flex;align-items:center;gap:.5rem;color:var(--text);font-size:.85rem;margin-top:.5rem">
+          <input type="checkbox" id="peEnabled" checked />
+          Enable push event rules on server
+        </label>
+        <label>Stable = combined float above ($) — default −3 means float &gt; −$3</label>
+        <input id="peStableMax" type="number" step="0.01" value="-3" style="max-width:8rem" />
+        <label>Stable hold (seconds) before “EQUITY IS STABLE NOW!!”</label>
+        <input id="peStableHold" type="number" step="0.5" min="0.5" value="3" style="max-width:8rem" />
+        <label>Stable notification text</label>
+        <input id="peStableBody" type="text" value="EQUITY IS STABLE NOW!!" style="width:100%;max-width:28rem" />
+        <label style="display:flex;align-items:center;gap:.5rem;margin-top:.5rem;color:var(--text);font-size:.85rem">
+          <input type="checkbox" id="peRipEnabled" checked />
+          RIP alert when any account balance ≤ $
+        </label>
+        <input id="peRipBal" type="number" step="0.01" value="0" style="max-width:8rem" />
+        <div style="overflow-x:auto;margin-top:.65rem">
+          <table class="pnl-slot-table">
+            <thead>
+              <tr>
+                <th>Level</th>
+                <th>Float ≤ ($)</th>
+                <th>Push title</th>
+                <th>Push message</th>
+              </tr>
+            </thead>
+            <tbody id="pushEventsBody"></tbody>
+          </table>
+        </div>
+        <button type="button" class="btn-ghost" id="btnPeDefaults">Reset L1–L5 defaults</button>
+        <button type="button" class="btn btn-gold" id="btnSavePushEvents">Save push events</button>
+        <button type="button" class="btn-ghost" id="btnResetPushEventState">Clear fired state (re-arm all levels)</button>
+        <p class="hint" id="pushEventsMsg"></p>
+        <hr style="border:none;border-top:1px solid var(--border);margin:1rem 0" />
+        <h3 style="font-size:.95rem;margin-bottom:.35rem">Phones (Web Push subscribe)</h3>
+        <p class="hint">HTTPS + Add to Home Screen on iPhone. Push uses <b>events above</b>, not sound slots.</p>
+        <ol class="hint" style="margin:.5rem 0 .75rem 1.1rem;line-height:1.45">
+          <li>Open <b>https://xauusd.bar/home/</b> (or your HTTPS URL — required on iPhone).</li>
+          <li>Safari → Share → <b>Add to Home Screen</b>, then open the icon once.</li>
+          <li>Tap <b>Enable lock-screen alerts</b> → Allow notifications.</li>
+        </ol>
+        <p class="hint" id="ppSecureHint"></p>
+        <button type="button" class="btn btn-gold" id="btnEnableWebPush">Enable lock-screen alerts</button>
+        <button type="button" class="btn-ghost" id="btnDisableWebPush" style="margin-left:.35rem">Turn off this phone</button>
+        <button type="button" class="btn-ghost" id="btnPnlPushTest">Send test notification</button>
+        <label style="display:flex;align-items:center;gap:.5rem;color:var(--text);font-size:.85rem;margin-top:.65rem">
+          <input type="checkbox" id="ppEnabled" />
+          Server: deliver push to subscribed phones
+        </label>
+        <button type="button" class="btn btn-gold" id="btnSavePnlPush">Save alert toggle</button>
+        <p class="hint" id="pnlPushSettingsMsg"></p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const ADMIN_KEY_STORAGE = "alphafx_accum_admin_key";
+    const DASH_ACCOUNT_FILTER_KEY = "accum_dash_account_filter";
+    let lastSnapshotRaw = null;
+    /** When nginx serves the app at /home/, API + Socket.IO must use that prefix (zone4). */
+    const ACCUM_BASE = (() => {
+      const p = location.pathname || "/";
+      return /^\/home(\/|$)/i.test(p) ? "/home" : "";
+    })();
+    function accumUrl(path) {
+      const p = path && path[0] === "/" ? path : `/${path || ""}`;
+      return `${ACCUM_BASE}${p}`;
+    }
+    const PNL_RANGE_MS = {
+      "1h": 60 * 60 * 1000,
+      "12h": 12 * 60 * 60 * 1000,
+      "24h": 24 * 60 * 60 * 1000,
+      "7d": 7 * 24 * 60 * 60 * 1000,
+      "30d": 30 * 24 * 60 * 60 * 1000,
+    };
+    const PNL_SERIES_COLORS = [
+      "#f0b429", "#4dabf7", "#3ddc84", "#da77f2", "#ff922b", "#66d9e8", "#ffa8a8", "#b197fc",
+    ];
+
+    const FloatingPnlHistory = {
+      points: [],
+      labels: { __total__: "Combined (all accounts)" },
+      visible: { __total__: true },
+      chart: null,
+      renderPending: false,
+      loadedFromServer: false,
+      rangeKey: "12h",
+      customFromMs: null,
+      customToMs: null,
+
+      applyHistoryPayload(data) {
+        if (!data || !data.ok) return;
+        this.points = (data.points || []).filter((p) => p && p.t != null).sort((a, b) => a.t - b.t);
+        this.labels = { __total__: "Combined (all accounts)", ...(data.labels || {}) };
+        Object.keys(this.labels).forEach((k) => {
+          if (this.visible[k] === undefined) this.visible[k] = k === "__total__";
+        });
+        this.loadedFromServer = true;
+        this.scheduleRender();
+      },
+
+      async loadFromServer() {
+        try {
+          const res = await fetch(accumUrl("/api/pnl-history"));
+          const data = await res.json();
+          this.applyHistoryPayload(data);
+        } catch (_) {
+          const el = $("pnlStats");
+          if (el) el.textContent = "Could not load P/L history from server.";
+        }
+      },
+
+      windowBounds() {
+        const now = Date.now();
+        if (this.customFromMs != null || this.customToMs != null) {
+          const from = this.customFromMs != null ? this.customFromMs : (this.points[0]?.t ?? now - PNL_RANGE_MS["12h"]);
+          const to = this.customToMs != null ? this.customToMs : now;
+          return { from, to };
+        }
+        if (this.rangeKey === "all") {
+          const from = this.points.length ? this.points[0].t : now - PNL_RANGE_MS["12h"];
+          return { from, to: now };
+        }
+        const span = PNL_RANGE_MS[this.rangeKey] || PNL_RANGE_MS["12h"];
+        return { from: now - span, to: now };
+      },
+
+      pointsInWindow() {
+        const { from, to } = this.windowBounds();
+        return this.points.filter((p) => p.t >= from && p.t <= to);
+      },
+
+      decimate(pts, maxPts) {
+        if (pts.length <= maxPts) return pts;
+        const step = Math.ceil(pts.length / maxPts);
+        const out = [];
+        for (let i = 0; i < pts.length; i += step) out.push(pts[i]);
+        if (out[out.length - 1] !== pts[pts.length - 1]) out.push(pts[pts.length - 1]);
+        return out;
+      },
+
+      setRange(key) {
+        this.rangeKey = key;
+        this.customFromMs = null;
+        this.customToMs = null;
+        const fromEl = $("pnlFrom");
+        const toEl = $("pnlTo");
+        if (fromEl) fromEl.value = "";
+        if (toEl) toEl.value = "";
+        document.querySelectorAll("#pnlTimebar [data-pnl-range]").forEach((btn) => {
+          btn.classList.toggle("active", btn.getAttribute("data-pnl-range") === key);
+        });
+        this.scheduleRender();
+      },
+
+      applyCustomRange() {
+        const fromEl = $("pnlFrom");
+        const toEl = $("pnlTo");
+        const from = fromEl && fromEl.value ? new Date(fromEl.value).getTime() : null;
+        const to = toEl && toEl.value ? new Date(toEl.value).getTime() : null;
+        if (from == null && to == null) return;
+        this.customFromMs = from;
+        this.customToMs = to;
+        this.rangeKey = "custom";
+        document.querySelectorAll("#pnlTimebar [data-pnl-range]").forEach((b) => b.classList.remove("active"));
+        this.scheduleRender();
+      },
+
+      showCombinedOnly() {
+        Object.keys(this.labels).forEach((k) => { this.visible[k] = k === "__total__"; });
+        this.scheduleRender();
+      },
+      showAllAccountsOnly() {
+        Object.keys(this.labels).forEach((k) => { this.visible[k] = k !== "__total__"; });
+        this.scheduleRender();
+      },
+      showCombinedPlusEach() {
+        Object.keys(this.labels).forEach((k) => { this.visible[k] = true; });
+        this.scheduleRender();
+      },
+
+      append(snapshot) {
+        if (!snapshot || !snapshot.ok) return;
+        const t = Date.now();
+
+        const acc = {};
+        (snapshot.accounts || []).forEach((a) => {
+          if (!a.id) return;
+          const id = String(a.id);
+          if (!a.online) {
+            acc[id] = null;
+            return;
+          }
+          acc[id] = Number(a.floating);
+          if (!Number.isFinite(acc[id])) acc[id] = 0;
+          this.labels[id] = a.label || a.host || id;
+          if (this.visible[id] === undefined) this.visible[id] = false;
+        });
+        const total = Number((snapshot.totals || {}).total_floating);
+        const totalN = Number.isFinite(total) ? total : 0;
+        const last = this.points[this.points.length - 1];
+        if (last && Math.abs(last.t - t) < 400 && last.total === totalN) {
+          this.scheduleRender();
+          return;
+        }
+        this.points.push({ t, total: totalN, acc });
+        this.scheduleRender();
+      },
+
+      seriesKeys() {
+        const ids = new Set(["__total__"]);
+        this.points.forEach((p) => {
+          Object.keys(p.acc || {}).forEach((k) => ids.add(k));
+        });
+        return Array.from(ids);
+      },
+
+      buildLegend() {
+        const el = $("pnlLegend");
+        if (!el) return;
+        const keys = this.seriesKeys();
+        el.innerHTML = keys.map((k, i) => {
+          const col = k === "__total__" ? "#f0b429" : PNL_SERIES_COLORS[(i % PNL_SERIES_COLORS.length)];
+          const on = this.visible[k] !== false;
+          const name = esc(this.labels[k] || k);
+          return `<label class="${on ? "on" : ""}" data-pnl-key="${esc(k)}">
+            <input type="checkbox" ${on ? "checked" : ""} />
+            <span class="swatch" style="background:${col}"></span>${name}
+          </label>`;
+        }).join("");
+        el.querySelectorAll("label[data-pnl-key]").forEach((lab) => {
+          const cb = lab.querySelector("input");
+          if (!cb) return;
+          cb.addEventListener("change", () => {
+            const key = lab.getAttribute("data-pnl-key");
+            this.visible[key] = !!cb.checked;
+            lab.classList.toggle("on", !!cb.checked);
+            this.scheduleRender();
+          });
+        });
+      },
+
+      scheduleRender() {
+        if (this.renderPending) return;
+        this.renderPending = true;
+        requestAnimationFrame(() => {
+          this.renderPending = false;
+          this.renderChart();
+        });
+      },
+
+      ensureChart() {
+        if (this.chart) return;
+        const canvas = $("pnlChart");
+        if (!canvas || typeof Chart === "undefined") return;
+        const zeroLine = {
+          id: "zeroLine",
+          beforeDraw(chart) {
+            const { ctx, chartArea, scales } = chart;
+            if (!chartArea || !scales.y) return;
+            const y0 = scales.y.getPixelForValue(0);
+            if (y0 < chartArea.top || y0 > chartArea.bottom) return;
+            ctx.save();
+            ctx.strokeStyle = "rgba(139,156,179,.45)";
+            ctx.setLineDash([4, 4]);
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(chartArea.left, y0);
+            ctx.lineTo(chartArea.right, y0);
+            ctx.stroke();
+            ctx.restore();
+          },
+        };
+        this.chart = new Chart(canvas, {
+          type: "line",
+          plugins: [zeroLine],
+          data: { datasets: [] },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: "#121820",
+                borderColor: "#243044",
+                borderWidth: 1,
+                titleFont: { family: "Consolas, monospace", size: 11 },
+                bodyFont: { family: "Consolas, monospace", size: 11 },
+                callbacks: {
+                  label(ctx) {
+                    const v = ctx.parsed.y;
+                    const s = v >= 0 ? "+" : "";
+                    return `${ctx.dataset.label}: ${s}$${v.toFixed(2)}`;
+                  },
+                },
+              },
+            },
+            scales: {
+              x: {
+                type: "time",
+                time: { tooltipFormat: "HH:mm:ss", displayFormats: { minute: "HH:mm", hour: "HH:mm" } },
+                grid: { color: "rgba(36,48,68,.85)" },
+                ticks: { color: "#8b9cb3", maxTicksLimit: 10, font: { size: 10 } },
+              },
+              y: {
+                grid: { color: "rgba(36,48,68,.85)" },
+                ticks: {
+                  color: "#8b9cb3",
+                  font: { size: 10 },
+                  callback(v) {
+                    return (v >= 0 ? "+" : "") + "$" + v;
+                  },
+                },
+              },
+            },
+          },
+        });
+      },
+
+      renderChart() {
+        this.ensureChart();
+        if (!this.chart) return;
+        this.buildLegend();
+        const windowPts = this.decimate(this.pointsInWindow(), 4000);
+        const { from, to } = this.windowBounds();
+        const keys = this.seriesKeys().filter((k) => this.visible[k] !== false);
+        const spanH = (to - from) / 3600000;
+        const timeUnit = spanH > 72 ? "day" : spanH > 6 ? "hour" : "minute";
+        if (this.chart.options.scales.x.time) {
+          this.chart.options.scales.x.time.unit = timeUnit;
+          this.chart.options.scales.x.min = from;
+          this.chart.options.scales.x.max = to;
+        }
+        const datasets = keys.map((k, i) => {
+          const col = k === "__total__" ? "#f0b429" : PNL_SERIES_COLORS[(i % PNL_SERIES_COLORS.length)];
+          const data = windowPts.map((p) => {
+            let y;
+            if (k === "__total__") y = p.total;
+            else {
+              y = p.acc && p.acc[k] != null ? p.acc[k] : null;
+            }
+            return { x: p.t, y };
+          }).filter((pt) => pt.y !== null && Number.isFinite(pt.y));
+          return {
+            label: this.labels[k] || k,
+            data,
+            borderColor: col,
+            backgroundColor: col + "22",
+            borderWidth: k === "__total__" ? 2.5 : 1.5,
+            pointRadius: 0,
+            tension: 0.15,
+            fill: k === "__total__",
+          };
+        });
+        this.chart.data.datasets = datasets;
+        this.chart.update("none");
+        this.updateStats(windowPts, from, to);
+      },
+
+      updateStats(windowPts, from, to) {
+        const el = $("pnlStats");
+        if (!el) return;
+        if (!windowPts.length) {
+          el.textContent = `Stored: ${this.points.length} samples · window empty — try All time`;
+          return;
+        }
+        const n = windowPts.length;
+        const stored = this.points.length;
+        const spanH = ((to - from) / 3600000).toFixed(1);
+        const cur = windowPts[n - 1].total;
+        let min = Infinity;
+        let max = -Infinity;
+        windowPts.forEach((p) => {
+          if (p.total < min) min = p.total;
+          if (p.total > max) max = p.total;
+        });
+        el.innerHTML =
+          `Window: <b>${n}</b> pts · <b>${spanH}h</b> · stored <b>${stored}</b>`
+          + ` · combined now <b>${fmtMoney(cur)}</b>`
+          + ` · low <b>${fmtMoney(min)}</b> · high <b>${fmtMoney(max)}</b>`;
+      },
+    };
+
+
+    const EquityHistory = {
+      points: [],
+      labels: { __total__: "Combined equity", __total_bal__: "Combined balance" },
+      visible: { __total__: true, __total_bal__: true },
+      metricEquity: true,
+      metricBalance: true,
+      chart: null,
+      renderPending: false,
+      loadedFromServer: false,
+      rangeKey: "12h",
+      customFromMs: null,
+      customToMs: null,
+
+      isBalanceKey(k) {
+        return k === "__total_bal__" || String(k).endsWith("__bal");
+      },
+
+      applyHistoryPayload(data) {
+        if (!data || !data.ok) return;
+        this.points = (data.points || []).filter((p) => p && p.t != null).sort((a, b) => a.t - b.t);
+        this.labels = {
+          __total__: "Combined equity",
+          __total_bal__: "Combined balance",
+          ...(data.labels || {}),
+        };
+        Object.keys(this.labels).forEach((k) => {
+          if (this.visible[k] === undefined) {
+            const comb = k === "__total__" || k === "__total_bal__";
+            this.visible[k] = comb;
+          }
+        });
+        this.loadedFromServer = true;
+        this.scheduleRender();
+      },
+
+      async loadFromServer() {
+        try {
+          const res = await fetch(accumUrl("/api/equity-history"));
+          const data = await res.json();
+          this.applyHistoryPayload(data);
+        } catch (_) {
+          const el = $("eqStats");
+          if (el) el.textContent = "Could not load equity history from server.";
+        }
+      },
+
+      windowBounds() {
+        const now = Date.now();
+        if (this.customFromMs != null || this.customToMs != null) {
+          const from = this.customFromMs != null ? this.customFromMs : (this.points[0]?.t ?? now - PNL_RANGE_MS["12h"]);
+          const to = this.customToMs != null ? this.customToMs : now;
+          return { from, to };
+        }
+        if (this.rangeKey === "all") {
+          const from = this.points.length ? this.points[0].t : now - PNL_RANGE_MS["12h"];
+          return { from, to: now };
+        }
+        const span = PNL_RANGE_MS[this.rangeKey] || PNL_RANGE_MS["12h"];
+        return { from: now - span, to: now };
+      },
+
+      pointsInWindow() {
+        const { from, to } = this.windowBounds();
+        return this.points.filter((p) => p.t >= from && p.t <= to);
+      },
+
+      decimate(pts, maxPts) {
+        if (pts.length <= maxPts) return pts;
+        const step = Math.ceil(pts.length / maxPts);
+        const out = [];
+        for (let i = 0; i < pts.length; i += step) out.push(pts[i]);
+        if (out[out.length - 1] !== pts[pts.length - 1]) out.push(pts[pts.length - 1]);
+        return out;
+      },
+
+      setRange(key) {
+        this.rangeKey = key;
+        this.customFromMs = null;
+        this.customToMs = null;
+        const fromEl = $("eqFrom");
+        const toEl = $("eqTo");
+        if (fromEl) fromEl.value = "";
+        if (toEl) toEl.value = "";
+        document.querySelectorAll("#eqTimebar [data-eq-range]").forEach((btn) => {
+          btn.classList.toggle("active", btn.getAttribute("data-eq-range") === key);
+        });
+        this.scheduleRender();
+      },
+
+      applyCustomRange() {
+        const fromEl = $("eqFrom");
+        const toEl = $("eqTo");
+        const from = fromEl && fromEl.value ? new Date(fromEl.value).getTime() : null;
+        const to = toEl && toEl.value ? new Date(toEl.value).getTime() : null;
+        if (from == null && to == null) return;
+        this.customFromMs = from;
+        this.customToMs = to;
+        this.rangeKey = "custom";
+        document.querySelectorAll("#eqTimebar [data-eq-range]").forEach((b) => b.classList.remove("active"));
+        this.scheduleRender();
+      },
+
+      showCombinedOnly() {
+        Object.keys(this.labels).forEach((k) => {
+          this.visible[k] = k === "__total__" || k === "__total_bal__";
+        });
+        this.scheduleRender();
+      },
+      showAllAccountsOnly() {
+        Object.keys(this.labels).forEach((k) => {
+          this.visible[k] = k !== "__total__" && k !== "__total_bal__";
+        });
+        this.scheduleRender();
+      },
+      showCombinedPlusEach() {
+        Object.keys(this.labels).forEach((k) => { this.visible[k] = true; });
+        this.scheduleRender();
+      },
+
+      setMetric(which, on) {
+        if (which === "equity") this.metricEquity = !!on;
+        if (which === "balance") this.metricBalance = !!on;
+        if (!this.metricEquity && !this.metricBalance) {
+          if (which === "equity") this.metricBalance = true;
+          else this.metricEquity = true;
+        }
+        this.scheduleRender();
+      },
+
+      append(snapshot) {
+        if (!snapshot || !snapshot.ok) return;
+        const t = Date.now();
+
+        const acc = {};
+        const accBal = {};
+        (snapshot.accounts || []).forEach((a) => {
+          if (!a.id) return;
+          const id = String(a.id);
+          const name = a.label || a.host || id;
+          if (!a.online) {
+            acc[id] = null;
+            accBal[id] = null;
+            return;
+          }
+          acc[id] = Number(a.equity);
+          accBal[id] = Number(a.balance);
+          if (!Number.isFinite(acc[id])) acc[id] = 0;
+          if (!Number.isFinite(accBal[id])) accBal[id] = 0;
+          this.labels[id] = name;
+          this.labels[`${id}__bal`] = `${name} (balance)`;
+          if (this.visible[id] === undefined) this.visible[id] = false;
+          if (this.visible[`${id}__bal`] === undefined) this.visible[`${id}__bal`] = false;
+        });
+        const total = Number((snapshot.totals || {}).total_equity);
+        const totalBal = Number((snapshot.totals || {}).total_balance);
+        const totalN = Number.isFinite(total) ? total : 0;
+        const totalBalN = Number.isFinite(totalBal) ? totalBal : 0;
+        const last = this.points[this.points.length - 1];
+        if (
+          last
+          && Math.abs(last.t - t) < 400
+          && last.total === totalN
+          && Number(last.total_bal) === totalBalN
+        ) {
+          this.scheduleRender();
+          return;
+        }
+        this.points.push({ t, total: totalN, total_bal: totalBalN, acc, acc_bal: accBal });
+        this.scheduleRender();
+      },
+
+      seriesKeys() {
+        const ids = new Set();
+        if (this.metricEquity) ids.add("__total__");
+        if (this.metricBalance) ids.add("__total_bal__");
+        this.points.forEach((p) => {
+          if (this.metricEquity) Object.keys(p.acc || {}).forEach((k) => ids.add(k));
+          if (this.metricBalance) Object.keys(p.acc_bal || {}).forEach((k) => ids.add(`${k}__bal`));
+        });
+        return Array.from(ids);
+      },
+
+      seriesValue(p, k) {
+        if (k === "__total__") return p.total;
+        if (k === "__total_bal__") return p.total_bal;
+        if (String(k).endsWith("__bal")) {
+          const sid = String(k).replace(/__bal$/, "");
+          return p.acc_bal && p.acc_bal[sid] != null ? p.acc_bal[sid] : null;
+        }
+        return p.acc && p.acc[k] != null ? p.acc[k] : null;
+      },
+
+      seriesColor(k, i) {
+        if (k === "__total__") return "#4dabf7";
+        if (k === "__total_bal__") return "#3ddc84";
+        return PNL_SERIES_COLORS[(i % PNL_SERIES_COLORS.length)];
+      },
+
+      buildLegend() {
+        const el = $("eqLegend");
+        if (!el) return;
+        const keys = this.seriesKeys();
+        el.innerHTML = keys.map((k, i) => {
+          const col = this.seriesColor(k, i);
+          const on = this.visible[k] !== false;
+          const name = esc(this.labels[k] || k);
+          return `<label class="${on ? "on" : ""}" data-eq-key="${esc(k)}">
+            <input type="checkbox" ${on ? "checked" : ""} />
+            <span class="swatch" style="background:${col}"></span>${name}
+          </label>`;
+        }).join("");
+        el.querySelectorAll("label[data-eq-key]").forEach((lab) => {
+          const cb = lab.querySelector("input");
+          if (!cb) return;
+          cb.addEventListener("change", () => {
+            const key = lab.getAttribute("data-eq-key");
+            this.visible[key] = !!cb.checked;
+            lab.classList.toggle("on", !!cb.checked);
+            this.scheduleRender();
+          });
+        });
+      },
+
+      scheduleRender() {
+        if (this.renderPending) return;
+        this.renderPending = true;
+        requestAnimationFrame(() => {
+          this.renderPending = false;
+          this.renderChart();
+        });
+      },
+
+      balanceStepIncrements(data, minDelta) {
+        const steps = [];
+        if (!data || data.length < 2) return steps;
+        for (let i = 1; i < data.length; i++) {
+          const prev = Number(data[i - 1].y);
+          const cur = Number(data[i].y);
+          if (!Number.isFinite(prev) || !Number.isFinite(cur)) continue;
+          const d = cur - prev;
+          if (d >= (minDelta || 0.005)) {
+            steps.push({
+              t0: data[i - 1].x,
+              t1: data[i].x,
+              y0: prev,
+              y1: cur,
+              delta: d,
+            });
+          }
+        }
+        return steps;
+      },
+
+      ensureChart() {
+        if (this.chart) return;
+        const canvas = $("eqChart");
+        if (!canvas || typeof Chart === "undefined") return;
+        const self = this;
+        const eqBalanceStepLabels = {
+          id: "eqBalanceStepLabels",
+          afterDatasetsDraw(chart) {
+            if (self.rangeKey !== "1h") return;
+            const { ctx, chartArea, scales } = chart;
+            if (!chartArea || !scales.x || !scales.y) return;
+            ctx.save();
+            ctx.font = "600 10px Consolas, 'JetBrains Mono', monospace";
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
+            chart.data.datasets.forEach((ds) => {
+              const key = ds._eqKey;
+              if (!key || !self.isBalanceKey(key) || self.visible[key] === false) return;
+              const steps = self.balanceStepIncrements(ds.data, 0.005);
+              steps.forEach((st) => {
+                const x = scales.x.getPixelForValue(st.t1);
+                const yTop = scales.y.getPixelForValue(st.y1);
+                const yBot = scales.y.getPixelForValue(st.y0);
+                const midY = (yTop + yBot) / 2;
+                if (x < chartArea.left - 40 || x > chartArea.right + 40) return;
+                if (midY < chartArea.top - 20 || midY > chartArea.bottom + 20) return;
+                const usd = fmtMoney(st.delta);
+                const inr = fmtInrFromUsd(st.delta);
+                ctx.fillStyle = "rgba(61, 220, 132, 0.95)";
+                ctx.strokeStyle = "rgba(8, 12, 18, 0.85)";
+                ctx.lineWidth = 3;
+                const tx = Math.min(x + 5, chartArea.right - 72);
+                ctx.strokeText(usd, tx, midY - 6);
+                ctx.fillText(usd, tx, midY - 6);
+                ctx.strokeText(inr, tx, midY + 7);
+                ctx.fillText(inr, tx, midY + 7);
+              });
+            });
+            ctx.restore();
+          },
+        };
+        this.chart = new Chart(canvas, {
+          type: "line",
+          plugins: [eqBalanceStepLabels],
+          data: { datasets: [] },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: "#121820",
+                borderColor: "#243044",
+                borderWidth: 1,
+                titleFont: { family: "Consolas, monospace", size: 11 },
+                bodyFont: { family: "Consolas, monospace", size: 11 },
+                callbacks: {
+                  label(ctx) {
+                    const v = ctx.parsed.y;
+                    return `${ctx.dataset.label}: $${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                  },
+                },
+              },
+            },
+            scales: {
+              x: {
+                type: "time",
+                time: { tooltipFormat: "HH:mm:ss", displayFormats: { minute: "HH:mm", hour: "HH:mm" } },
+                grid: { color: "rgba(36,48,68,.85)" },
+                ticks: { color: "#8b9cb3", maxTicksLimit: 10, font: { size: 10 } },
+              },
+              y: {
+                grid: { color: "rgba(36,48,68,.85)" },
+                ticks: {
+                  color: "#8b9cb3",
+                  font: { size: 10 },
+                  callback(v) {
+                    return "$" + Number(v).toLocaleString();
+                  },
+                },
+              },
+            },
+          },
+        });
+      },
+
+      renderChart() {
+        this.ensureChart();
+        if (!this.chart) return;
+        this.buildLegend();
+        const windowPts = this.decimate(this.pointsInWindow(), 4000);
+        const { from, to } = this.windowBounds();
+        const keys = this.seriesKeys().filter((k) => this.visible[k] !== false);
+        const spanH = (to - from) / 3600000;
+        const timeUnit = spanH > 72 ? "day" : spanH > 6 ? "hour" : "minute";
+        if (this.chart.options.scales.x.time) {
+          this.chart.options.scales.x.time.unit = timeUnit;
+          this.chart.options.scales.x.min = from;
+          this.chart.options.scales.x.max = to;
+        }
+        const datasets = keys.map((k, i) => {
+          const col = this.seriesColor(k, i);
+          const bal = this.isBalanceKey(k);
+          const data = windowPts.map((p) => {
+            const y = this.seriesValue(p, k);
+            return { x: p.t, y };
+          }).filter((pt) => pt.y !== null && Number.isFinite(pt.y));
+          const comb = k === "__total__" || k === "__total_bal__";
+          return {
+            _eqKey: k,
+            label: this.labels[k] || k,
+            data,
+            borderColor: col,
+            backgroundColor: col + "22",
+            borderWidth: comb ? 2.5 : 1.5,
+            borderDash: bal ? [6, 4] : [],
+            pointRadius: 0,
+            tension: 0.15,
+            fill: k === "__total__",
+          };
+        });
+        this.chart.data.datasets = datasets;
+        this.chart.update("none");
+        this.updateStats(windowPts, from, to);
+      },
+
+      updateStats(windowPts, from, to) {
+        const el = $("eqStats");
+        if (!el) return;
+        if (!windowPts.length) {
+          el.textContent = `Stored: ${this.points.length} samples · window empty — try All time`;
+          return;
+        }
+        const n = windowPts.length;
+        const stored = this.points.length;
+        const spanH = ((to - from) / 3600000).toFixed(1);
+        const last = windowPts[n - 1];
+        const parts = [
+          `Window: <b>${n}</b> pts · <b>${spanH}h</b> · stored <b>${stored}</b>`,
+        ];
+        if (this.metricEquity) parts.push(`equity <b>${fmtBal(last.total)}</b>`);
+        if (this.metricBalance) parts.push(`balance <b>${fmtBal(last.total_bal)}</b>`);
+        el.innerHTML = parts.join(" · ");
+      },
+    };
+
+    let lastOpenPositions = [];
+
+    function renderOpenPositions(s) {
+      const list = (s && s.open_positions) || lastOpenPositions;
+      if (s && s.open_positions) lastOpenPositions = list;
+      const body = $("posBody");
+      const stats = $("posStats");
+      if (!body) return;
+      const acctSel = $("posFilterAccount");
+      const symSel = $("posFilterSymbol");
+      const acctVal = acctSel ? acctSel.value : "";
+      const symVal = symSel ? symSel.value : "";
+      const accounts = new Set();
+      const symbols = new Set();
+      list.forEach((p) => {
+        if (p.account_id) accounts.add(String(p.account_id));
+        if (p.symbol) symbols.add(String(p.symbol));
+      });
+      if (acctSel) {
+        const prev = acctSel.value;
+        acctSel.innerHTML = '<option value="">All accounts</option>'
+          + [...accounts].sort().map((id) => {
+            const lab = list.find((p) => String(p.account_id) === id);
+            const name = lab ? (lab.account_label || id) : id;
+            return `<option value="${esc(id)}">${esc(name)}</option>`;
+          }).join("");
+        acctSel.value = [...accounts].includes(prev) ? prev : "";
+      }
+      if (symSel) {
+        const prev = symSel.value;
+        symSel.innerHTML = '<option value="">All symbols</option>'
+          + [...symbols].sort().map((sym) => `<option value="${esc(sym)}">${esc(sym)}</option>`).join("");
+        symSel.value = symbols.has(prev) ? prev : "";
+      }
+      const filtered = list.filter((p) => {
+        if (acctVal && String(p.account_id) !== acctVal) return false;
+        if (symVal && String(p.symbol) !== symVal) return false;
+        return true;
+      });
+      const totalPl = filtered.reduce((s, p) => s + Number(p.profit || 0), 0);
+      if (stats) {
+        stats.innerHTML = `${filtered.length} position(s) · float <b class="${clsPnL(totalPl)}">${fmtMoney(totalPl)}</b>`;
+      }
+      if (!list.length) {
+        body.innerHTML = '<tr><td colspan="11" style="color:var(--muted)">No open positions</td></tr>';
+        return;
+      }
+      if (!filtered.length) {
+        body.innerHTML = '<tr><td colspan="11" style="color:var(--muted)">No rows match filters</td></tr>';
+        return;
+      }
+      body.innerHTML = filtered.map((p) => {
+        const side = String(p.type || "").toLowerCase();
+        const sideCls = side === "buy" ? "type-buy" : side === "sell" ? "type-sell" : "";
+        return `<tr>
+          <td><b>${esc(p.account_label || p.host || "")}</b></td>
+          <td class="num">${esc(String(p.ticket ?? ""))}</td>
+          <td>${esc(p.symbol || "")}</td>
+          <td class="${sideCls}">${esc(side || "—")}</td>
+          <td class="num">${p.volume != null ? Number(p.volume).toFixed(2) : "—"}</td>
+          <td class="num">${p.price_open != null ? Number(p.price_open).toFixed(5) : "—"}</td>
+          <td class="num">${p.price_current != null ? Number(p.price_current).toFixed(5) : "—"}</td>
+          <td class="num">${p.sl ? Number(p.sl).toFixed(5) : "—"}</td>
+          <td class="num">${p.tp ? Number(p.tp).toFixed(5) : "—"}</td>
+          <td class="num ${clsPnL(p.profit)}">${fmtMoney(p.profit)}</td>
+          <td class="num">${p.magic != null ? esc(String(p.magic)) : "—"}</td>
+        </tr>`;
+      }).join("");
+    }
+
+    const PNL_SOUND_STORAGE = "alphafx_pnl_sound_enabled";
+
+    function defaultPnlSoundSlots() {
+      return [];
+    }
+
+    function defaultPushEventLevels() {
+      return [
+        { id: "L1", threshold_usd: -100, title: "AlphaFX L1", body: "L1 ALERT: -100$ is FLOATING" },
+        { id: "L2", threshold_usd: -250, title: "AlphaFX L2", body: "L2 ALERT: -250$ is FLOATING" },
+        { id: "L3", threshold_usd: -500, title: "AlphaFX L3", body: "L3 ALERT: -500 is FLOATING" },
+        { id: "L4", threshold_usd: -1000, title: "AlphaFX L4", body: "L4 ALERT: -1000 IS FLOATING" },
+        { id: "L5", threshold_usd: -5000, title: "AlphaFX L5", body: "L5 ALERT: -5000 is FLOATING" },
+      ];
+    }
+
+    let pushEventsDraft = [];
+
+    let pnlSoundSlotDraft = [];
+
+    function slotBounds(slot) {
+      let lo = slot.float_min;
+      let hi = slot.float_max;
+      if (lo === "" || lo === undefined) lo = null;
+      if (hi === "" || hi === undefined) hi = null;
+      if (lo != null) lo = Number(lo);
+      if (hi != null) hi = Number(hi);
+      if (lo != null && hi != null && lo > hi) {
+        const t = lo;
+        lo = hi;
+        hi = t;
+      }
+      return { lo, hi };
+    }
+
+    function floatInSoundSlot(x, slot) {
+      const { lo, hi } = slotBounds(slot);
+      if (lo != null && x < lo) return false;
+      if (hi != null && x >= hi) return false;
+      return true;
+    }
+
+    function fmtSlotRange(slot) {
+      const { lo, hi } = slotBounds(slot);
+      const loTxt = lo != null ? `$${lo}` : "−∞";
+      const hiTxt = hi != null ? `$${hi}` : "+∞";
+      return `${loTxt} → ${hiTxt}`;
+    }
+
+    function renderPnlSoundSlotsEditor() {
+      const body = $("pnlSoundSlotsBody");
+      if (!body) return;
+      if (!pnlSoundSlotDraft.length) {
+        body.innerHTML = '<tr><td colspan="7" style="color:var(--muted)">No sound slots (optional). Push alerts use Push events below.</td></tr>';
+        return;
+      }
+      body.innerHTML = pnlSoundSlotDraft.map((s, idx) => {
+        const fmin = s.float_min != null ? s.float_min : "";
+        const fmax = s.float_max != null ? s.float_max : "";
+        return `<tr data-slot-idx="${idx}">
+          <td><input class="comment-in" data-f="label" value="${esc(s.label || "")}" placeholder="L1 warning" /></td>
+          <td><input data-f="float_min" type="number" step="0.01" value="${fmin}" placeholder="−∞" title="Blank = no lower limit" /></td>
+          <td><input data-f="float_max" type="number" step="0.01" value="${fmax}" placeholder="+∞" title="Blank = no upper limit" /></td>
+          <td><input data-f="beep_sec" type="number" step="0.1" min="0" value="${s.beep_sec ?? 0}" title="0 = pause" /></td>
+          <td><input data-f="every_sec" type="number" step="1" min="1" value="${s.every_sec ?? 5}" /></td>
+          <td><input data-f="hz" type="number" step="10" value="${s.hz ?? 880}" /></td>
+          <td><button type="button" class="btn-ghost btn-mini" data-remove-slot="${idx}">✕</button></td>
+        </tr>`;
+      }).join("");
+      body.querySelectorAll("[data-remove-slot]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const i = parseInt(btn.getAttribute("data-remove-slot"), 10);
+          pnlSoundSlotDraft.splice(i, 1);
+          renderPnlSoundSlotsEditor();
+        });
+      });
+    }
+
+    function collectPnlSoundSlotsFromDom() {
+      const body = $("pnlSoundSlotsBody");
+      if (!body) return [];
+      const rows = body.querySelectorAll("tr[data-slot-idx]");
+      const out = [];
+      rows.forEach((row, idx) => {
+        const get = (f) => {
+          const el = row.querySelector(`[data-f="${f}"]`);
+          return el ? el.value.trim() : "";
+        };
+        const fmin = get("float_min");
+        const fmax = get("float_max");
+        out.push({
+          id: pnlSoundSlotDraft[idx]?.id || `slot-${Date.now()}-${idx}`,
+          label: get("label") || `slot ${idx + 1}`,
+          float_min: fmin === "" ? null : parseFloat(fmin),
+          float_max: fmax === "" ? null : parseFloat(fmax),
+          beep_sec: parseFloat(get("beep_sec")) || 0,
+          every_sec: parseFloat(get("every_sec")) || 5,
+          hz: parseFloat(get("hz")) || 880,
+        });
+      });
+      return out;
+    }
+
+    const PnlSoundAlert = {
+      enabled: true,
+      audioCtx: null,
+      timerId: null,
+      activeTierId: null,
+      playingUntil: 0,
+      config: { volume: 0.12, slots: defaultPnlSoundSlots() },
+      _configSig: "",
+
+      setConfig(cfg, reapply) {
+        if (!cfg || typeof cfg !== "object") return;
+        const normalized = {
+          volume: cfg.volume != null ? cfg.volume : 0.12,
+          slots: Array.isArray(cfg.slots) ? cfg.slots : defaultPnlSoundSlots(),
+        };
+        const sig = JSON.stringify(normalized);
+        if (sig === this._configSig && !reapply) return;
+        this._configSig = sig;
+        this.config = normalized;
+        if (this.lastFloat != null) {
+          this.activeTierId = null;
+          this.applyTier(this.tierFromFloat(this.lastFloat));
+        }
+      },
+
+      loadPref() {
+        try {
+          const v = localStorage.getItem(PNL_SOUND_STORAGE);
+          if (v === "0") this.enabled = false;
+        } catch (_) {}
+        const cb = $("pnlSoundEnabled");
+        if (cb) cb.checked = this.enabled;
+      },
+
+      setEnabled(on) {
+        this.enabled = !!on;
+        try { localStorage.setItem(PNL_SOUND_STORAGE, this.enabled ? "1" : "0"); } catch (_) {}
+        const cb = $("pnlSoundEnabled");
+        if (cb) cb.checked = this.enabled;
+        if (!this.enabled) this.stopScheduler();
+        else if (this.lastFloat != null) this.applyTier(this.tierFromFloat(this.lastFloat));
+      },
+
+      tierFromFloat(f) {
+        const x = Number(f);
+        if (!Number.isFinite(x)) return null;
+        const slots = this.config.slots || [];
+        for (let i = 0; i < slots.length; i++) {
+          const s = slots[i];
+          if (!floatInSoundSlot(x, s)) continue;
+          return {
+            id: s.id || String(i),
+            name: s.label || s.id || `slot ${i + 1}`,
+            range: fmtSlotRange(s),
+            beepSec: Number(s.beep_sec) || 0,
+            everySec: Number(s.every_sec) || 5,
+            hz: Number(s.hz) || 880,
+          };
+        }
+        return null;
+      },
+
+      ensureAudio() {
+        if (!this.audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return false;
+          this.audioCtx = new AC();
+        }
+        if (this.audioCtx.state === "suspended") this.audioCtx.resume();
+        return true;
+      },
+
+      playTone(durationSec, hz) {
+        const durRaw = Number(durationSec);
+        if (!Number.isFinite(durRaw) || durRaw <= 0) return;
+        if (!this.ensureAudio()) return;
+        const ctx = this.audioCtx;
+        const dur = Math.max(0.05, Math.min(durRaw, 8));
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = hz;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        const t0 = ctx.currentTime;
+        gain.gain.setValueAtTime(0.0001, t0);
+        const vol = Math.max(0.01, Math.min(1, Number(this.config.volume) || 0.12));
+        gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.02);
+        this.playingUntil = Date.now() + dur * 1000;
+      },
+
+      stopScheduler() {
+        if (this.timerId) {
+          clearTimeout(this.timerId);
+          this.timerId = null;
+        }
+        this.activeTierId = null;
+        this.updateStatus(null, null);
+      },
+
+      scheduleNext(tier) {
+        if (!this.enabled || !tier) return;
+        this.timerId = setTimeout(() => {
+          this.timerId = null;
+          if (!this.enabled) return;
+          const nowTier = this.tierFromFloat(this.lastFloat);
+          if (!nowTier || nowTier.id !== tier.id) return;
+          if (nowTier.beepSec > 0) this.playTone(nowTier.beepSec, nowTier.hz);
+          this.scheduleNext(nowTier);
+        }, tier.everySec * 1000);
+      },
+
+      applyTier(tier) {
+        if (!this.enabled) {
+          this.stopScheduler();
+          return;
+        }
+        if (!tier) {
+          this.stopScheduler();
+          this.updateStatus(this.lastFloat, null);
+          return;
+        }
+        if (tier.id === this.activeTierId && this.timerId) {
+          this.updateStatus(this.lastFloat, tier);
+          return;
+        }
+        this.activeTierId = tier.id;
+        if (this.timerId) clearTimeout(this.timerId);
+        if (tier.beepSec > 0) this.playTone(tier.beepSec, tier.hz);
+        this.scheduleNext(tier);
+        this.updateStatus(this.lastFloat, tier);
+      },
+
+      updateStatus(floatVal, tier) {
+        const el = $("pnlSoundStatus");
+        if (!el) return;
+        if (!this.enabled) {
+          el.textContent = "Sounds off";
+          return;
+        }
+        if (!tier) {
+          const x = Number(floatVal);
+          el.textContent = Number.isFinite(x)
+            ? `No matching slot · float ${fmtMoney(x)} (add a row whose From/To includes this)`
+            : "—";
+          return;
+        }
+        const pause = tier.beepSec <= 0 ? "pause · " : "";
+        el.textContent = `${pause}${tier.name} (${tier.range}) · ${tier.beepSec}s / ${tier.everySec}s`;
+      },
+
+      onSnapshot(snapshot) {
+        if (snapshot.pnl_sound) this.setConfig(snapshot.pnl_sound, false);
+        const f = (snapshot.totals || {}).total_floating;
+        this.lastFloat = f;
+        const tier = this.tierFromFloat(f);
+        if (!this.enabled) return;
+        if (tier?.id !== this.activeTierId || (!this.timerId && tier)) {
+          this.applyTier(tier);
+        } else {
+          this.updateStatus(f, tier);
+        }
+      },
+
+      unlockFromUserGesture() {
+        this.ensureAudio();
+        if (this.lastFloat != null) this.applyTier(this.tierFromFloat(this.lastFloat));
+      },
+    };
+
+    const USD_TO_INR = 91.7163;
+
+    function fmtMoney(n) {
+      const x = Number(n);
+      if (!Number.isFinite(x)) return "—";
+      const s = x >= 0 ? "+" : "";
+      return s + "$" + x.toFixed(2);
+    }
+    function fmtInrFromUsd(usd) {
+      const x = Number(usd);
+      if (!Number.isFinite(x)) return "—";
+      const inr = x * USD_TO_INR;
+      const s = inr >= 0 ? "+" : "";
+      return (
+        s
+        + "₹"
+        + Math.abs(inr).toLocaleString("en-IN", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })
+      );
+    }
+    /** USD P/L + INR equivalent (1 USD = USD_TO_INR INR). */
+    function fmtTodayUsdInrHtml(usd) {
+      const u = fmtMoney(usd);
+      if (u === "—") return "—";
+      return `${esc(u)}<span class="inr-side" title="1 USD = ${USD_TO_INR} INR">${esc(fmtInrFromUsd(usd))}</span>`;
+    }
+    function fmtBalInrHtml(usd) {
+      const u = fmtBal(usd);
+      if (u === "—") return "—";
+      const x = Number(usd);
+      const inr = Number.isFinite(x)
+        ? "₹" + Math.abs(x * USD_TO_INR).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        : "—";
+      return `${esc(u)}<span class="inr-side" title="1 USD = ${USD_TO_INR} INR">${esc(inr)}</span>`;
+    }
+    function fmtBal(n) {
+      const x = Number(n);
+      if (!Number.isFinite(x)) return "—";
+      return "$" + x.toFixed(2);
+    }
+    function clsPnL(n) {
+      const x = Number(n);
+      if (!Number.isFinite(x) || x === 0) return "";
+      return x > 0 ? "pos" : "neg";
+    }
+    function esc(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    }
+
+    let calYear = new Date().getFullYear();
+    let calMonth = new Date().getMonth() + 1;
+    let journalDays = {};
+
+    function istTodayParts() {
+      const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" });
+      const p = fmt.formatToParts(new Date());
+      const g = (t) => p.find((x) => x.type === t)?.value;
+      return { y: parseInt(g("year"), 10), m: parseInt(g("month"), 10), d: parseInt(g("day"), 10) };
+    }
+
+    /** Empty string = ALL accounts (do not use `main || head` — ALL is falsy). */
+    function dashAccountFilter() {
+      const main = $("dashAccountFilterMain");
+      const head = $("dashAccountFilter");
+      if (main) return (main.value ?? "").trim();
+      if (head) return (head.value ?? "").trim();
+      return "";
+    }
+
+    function setDashAccountFilterValue(val) {
+      const v = val || "";
+      const head = $("dashAccountFilter");
+      const main = $("dashAccountFilterMain");
+      if (head) head.value = v;
+      if (main) main.value = v;
+      try { localStorage.setItem(DASH_ACCOUNT_FILTER_KEY, v); } catch (_) {}
+    }
+
+    function syncDashAccountSelect(accounts) {
+      const prev = dashAccountFilter();
+      const rows = accounts || [];
+      let htmlHead = '<option value="">ALL</option>';
+      let htmlMain = '<option value="">ALL (combined)</option>';
+      rows.forEach((a) => {
+        if (!a || !a.id) return;
+        const lab = a.label || a.host || String(a.id);
+        const opt = `<option value="${esc(String(a.id))}">${esc(lab)}</option>`;
+        htmlHead += opt;
+        htmlMain += opt;
+      });
+      const head = $("dashAccountFilter");
+      const main = $("dashAccountFilterMain");
+      if (head) head.innerHTML = htmlHead;
+      if (main) main.innerHTML = htmlMain;
+      const ids = rows.map((a) => String(a.id));
+      const pick = !prev || ids.includes(prev) ? prev : "";
+      setDashAccountFilterValue(pick);
+    }
+
+    function onDashAccountFilterChange() {
+      const head = $("dashAccountFilter");
+      const main = $("dashAccountFilterMain");
+      const src = document.activeElement === main ? main : head;
+      const other = src === main ? head : main;
+      const val = (src?.value || "").trim();
+      setDashAccountFilterValue(val);
+      if (other && other.value !== val) other.value = val;
+      applySnapshot(null, { refilterOnly: true });
+      loadJournalMonth(calYear, calMonth);
+    }
+
+    function totalsFromAccounts(accounts) {
+      const rows = accounts || [];
+      const online = rows.filter((a) => a.online);
+      const sum = (fn) =>
+        Math.round(
+          online.reduce((s, a) => s + Number(fn(a) || 0), 0) * 100
+        ) / 100;
+      return {
+        servers_configured: rows.length,
+        servers_online: online.length,
+        total_balance: sum((a) => a.balance),
+        total_equity: sum((a) => a.equity),
+        total_floating: sum((a) => a.floating),
+        total_closed_today: sum((a) => a.closed_today),
+        total_positions: online.reduce((s, a) => s + Number(a.positions_count || 0), 0),
+      };
+    }
+
+    function filteredSnapshot(s) {
+      if (!s || !s.ok) return s;
+      const fid = dashAccountFilter();
+      if (!fid) return s;
+      const accounts = (s.accounts || []).filter((a) => String(a.id) === fid);
+      const open_positions = (s.open_positions || []).filter(
+        (p) => String(p.account_id) === fid
+      );
+      return {
+        ...s,
+        accounts,
+        open_positions,
+        totals: totalsFromAccounts(accounts),
+      };
+    }
+
+    function applyDashAccountFilterToCharts() {
+      const fid = dashAccountFilter();
+      Object.keys(FloatingPnlHistory.labels).forEach((k) => {
+        if (!fid) FloatingPnlHistory.visible[k] = k === "__total__";
+        else FloatingPnlHistory.visible[k] = k === fid;
+      });
+      Object.keys(EquityHistory.labels).forEach((k) => {
+        if (!fid) {
+          const comb = k === "__total__" || k === "__total_bal__";
+          EquityHistory.visible[k] = comb;
+        } else {
+          EquityHistory.visible[k] = k === fid || k === `${fid}__bal`;
+        }
+      });
+      FloatingPnlHistory.scheduleRender();
+      EquityHistory.scheduleRender();
+    }
+
+    function mergeJournalPayload(j) {
+      if (!j || !j.days) return;
+      if (dashAccountFilter()) journalDays = { ...j.days };
+      else journalDays = { ...journalDays, ...j.days };
+    }
+
+    function monthStatsForView() {
+      const prefix = `${String(calYear).padStart(4, "0")}-${String(calMonth).padStart(2, "0")}-`;
+      let monthTotal = 0;
+      let tradingDays = 0;
+      Object.keys(journalDays).forEach((k) => {
+        if (!k.startsWith(prefix)) return;
+        const cell = journalDays[k];
+        const trades = Number(cell?.trades) || 0;
+        if (trades <= 0) return;
+        monthTotal += Number(cell?.pl) || 0;
+        tradingDays += 1;
+      });
+      return { monthTotal, tradingDays };
+    }
+
+    function renderCalendar(j, opts = {}) {
+      if (opts.adoptMonth && j) {
+        if (j.year) calYear = j.year;
+        if (j.month) calMonth = j.month;
+      }
+      if (j && j.days) mergeJournalPayload(j);
+      const viewMatches = j && j.year === calYear && j.month === calMonth;
+      const stats = viewMatches && j.month_total != null
+        ? { monthTotal: j.month_total, tradingDays: j.trading_days ?? 0 }
+        : monthStatsForView();
+      const monthTotal = stats.monthTotal;
+      const mtEl = $("jMonthTotal");
+      mtEl.innerHTML = fmtTodayUsdInrHtml(monthTotal);
+      mtEl.className = clsPnL(monthTotal) + " inr-dual";
+      $("jTradingDays").textContent = "TRADING DAYS: " + (stats.tradingDays ?? 0);
+      const monthNames = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+      $("jMonthLabel").textContent = `${monthNames[calMonth - 1]} ${calYear}`;
+
+      const prefix = `${String(calYear).padStart(4, "0")}-${String(calMonth).padStart(2, "0")}-`;
+      const monthMap = {};
+      Object.keys(journalDays).forEach((k) => {
+        if (k.startsWith(prefix)) monthMap[k] = journalDays[k];
+      });
+
+      const first = new Date(calYear, calMonth - 1, 1);
+      const lastDay = new Date(calYear, calMonth, 0).getDate();
+      let startDow = first.getDay();
+      startDow = startDow === 0 ? 6 : startDow - 1;
+      const today = istTodayParts();
+      const dows = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+      let html = dows.map((d) => `<div class="cal-dow">${d}</div>`).join("");
+      for (let i = 0; i < startDow; i++) html += `<div class="cal-cell empty"></div>`;
+      for (let day = 1; day <= lastDay; day++) {
+        const key = `${prefix}${String(day).padStart(2, "0")}`;
+        const cell = monthMap[key];
+        const pl = cell ? Number(cell.pl) : null;
+        const trades = cell ? Number(cell.trades) : 0;
+        const isToday = today.y === calYear && today.m === calMonth && today.d === day;
+        let cls = "cal-cell";
+        if (pl != null && trades > 0) cls += pl >= 0 ? " win" : " loss";
+        if (isToday) cls += " today";
+        const plHtml = pl != null && trades > 0
+          ? `<div class="cal-pl inr-dual ${clsPnL(pl)}">${fmtTodayUsdInrHtml(pl)}</div><div class="cal-trades">${trades} trade${trades === 1 ? "" : "s"}</div>`
+          : "";
+        html += `<div class="${cls}"><div class="cal-day">${day}</div>${plHtml}</div>`;
+      }
+      $("calGrid").innerHTML = html;
+    }
+
+    async function loadJournalMonth(y, m) {
+      calYear = y;
+      calMonth = m;
+      let url = accumUrl(`/api/journal?year=${y}&month=${m}`);
+      const fid = dashAccountFilter();
+      if (fid) url += `&account_id=${encodeURIComponent(fid)}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      if (data.ok) renderCalendar(data, { adoptMonth: true });
+    }
+
+    function applySnapshot(s, opts = {}) {
+      if (!opts.refilterOnly) lastSnapshotRaw = s;
+      else s = lastSnapshotRaw;
+      if (!s || !s.ok) return;
+      if (!opts.refilterOnly) syncDashAccountSelect(s.accounts || []);
+      const view = filteredSnapshot(s);
+      if (!opts.refilterOnly) {
+        if (dashAccountFilter()) {
+          loadJournalMonth(calYear, calMonth);
+        } else if (view.journal) {
+          mergeJournalPayload(view.journal);
+          const j = view.journal;
+          renderCalendar(j.year === calYear && j.month === calMonth ? j : null);
+        }
+      } else {
+        renderCalendar(null);
+      }
+      applyDashAccountFilterToCharts();
+      const t = view.totals || {};
+      $("tOnline").textContent = `${t.servers_online ?? 0} / ${t.servers_configured ?? 0}`;
+      const balEl = $("tBalance");
+      balEl.innerHTML = fmtBalInrHtml(t.total_balance);
+      balEl.className = "v inr-dual";
+      const flEl = $("tFloat");
+      flEl.innerHTML = fmtTodayUsdInrHtml(t.total_floating);
+      flEl.className = "v inr-dual " + clsPnL(t.total_floating);
+      const tdEl = $("tToday");
+      tdEl.innerHTML = fmtTodayUsdInrHtml(t.total_closed_today);
+      tdEl.className = "v inr-dual " + clsPnL(t.total_closed_today);
+      $("tPos").textContent = String(t.total_positions ?? 0);
+      $("tConfigured").textContent = String(t.servers_configured ?? 0);
+      $("lastUpdate").textContent = "Updated " + new Date().toLocaleTimeString()
+        + (s.poll_interval_sec ? ` · poll ${s.poll_interval_sec}s` : "");
+
+      const rows = view.accounts || [];
+      const posAcct = $("posFilterAccount");
+      if (dashAccountFilter() && posAcct) posAcct.value = dashAccountFilter();
+      renderOpenPositions(view);
+      if (!opts.refilterOnly) {
+        FloatingPnlHistory.append(s);
+        EquityHistory.append(s);
+      }
+      PnlSoundAlert.onSnapshot(view);
+      updateV13Toolbar(rows);
+      updateBackendRulesBanner(view.auto_hedge, view.rms);
+      if (view.pnl_push && view.pnl_push.enabled && (view.pnl_push.web_push_devices > 0 || view.pnl_push.ntfy_topic_set)) {
+        const ps = $("pnlSoundStatus");
+        if (ps && !PnlSoundAlert.enabled) {
+          const n = s.pnl_push.web_push_devices || 0;
+          ps.textContent = n ? `Lock-screen ON · ${n} device(s)` : "Phone alerts ON (6060)";
+        }
+      }
+      if (!rows.length) {
+        $("acctBody").innerHTML = '<tr><td colspan="8" style="color:var(--muted)">No servers configured — open Settings</td></tr>';
+        return;
+      }
+      $("acctBody").innerHTML = rows.map((a) => {
+        const off = !a.online;
+        const name = a.login ? `#${a.login}` : "—";
+        const sub = a.broker ? `<div style="font-size:.72rem;color:var(--muted)">${esc(a.broker)}</div>` : "";
+        const err = a.error ? `<div style="font-size:.72rem;color:var(--red)">${esc(a.error)}</div>` : "";
+        const locked = !!a.hedge_lock_active;
+        const hedgeBtns = a.id && !off
+          ? `<div class="act-row" style="flex-wrap:wrap;gap:.25rem">
+              <button type="button" class="btn-red btn-mini" data-v13-stop="${esc(a.id)}">Stop</button>
+              ${locked
+            ? `<button type="button" class="btn-ghost btn-mini" data-hedge-resume-keep="${esc(a.id)}">Resume keep</button>
+               <button type="button" class="btn-ghost btn-mini" data-hedge-resume-close="${esc(a.id)}">Resume close</button>`
+            : `<button type="button" class="btn-ghost btn-mini" data-hedge-lock="${esc(a.id)}">Lock</button>`}
+            </div>`
+          : "—";
+        let st = off ? "offline" : esc(a.health_status || "ok");
+        if (!off && a.v14_orchestrator) {
+          const mp = a.v14_max_pending != null ? ` · max ${a.v14_max_pending} pend` : "";
+          st = `<span style="color:var(--green)">V1.4 ON</span>${mp}`;
+        } else if (!off && a.v13_orchestrator) st = `<span style="color:var(--green)">V1.3 ON</span>`;
+        if (!off && (a.v14_drain_stop || a.v13_drain_stop)) st = `<span style="color:var(--gold)">draining</span>`;
+        if (!off && a.rms_auto_paused && Number(a.rms_resume_in_sec) > 0) {
+          st = `<span style="color:var(--gold)">RMS pause · start ~${Math.ceil(a.rms_resume_in_sec / 60)}m</span>`;
+        }
+        if (locked) {
+          const resume = a.auto_hedge_resume_in_sec > 0
+            ? ` · resume ~${Math.ceil(a.auto_hedge_resume_in_sec / 60)}m`
+            : "";
+          st = `<span style="color:var(--gold)">hedged${a.auto_hedge_auto_locked ? " (auto)" : ""}${resume}</span>`;
+        } else if (!off && a.hedge_leg_open) {
+          st += ` · <span style="color:var(--gold);font-size:.72rem">hedge leg kept</span>`;
+        }
+        if (!off && a.auto_hedge_profit_enabled && !locked && Number(a.floating) >= Number(a.auto_hedge_threshold || 500)) {
+          st += ` · <span style="color:var(--gold);font-size:.72rem">float ≥ profit hedge</span>`;
+        }
+        if (!off && a.auto_hedge_loss_enabled && !locked && Number(a.floating) <= -Number(a.auto_hedge_loss_threshold || 500)) {
+          st += ` · <span style="color:var(--red);font-size:.72rem">float ≤ loss hedge</span>`;
+        }
+        if (!off && a.rms_enabled && !a.rms_auto_paused && Number(a.floating) <= -Number(a.rms_loss_threshold || 50)) {
+          st += ` · <span style="color:var(--red);font-size:.72rem">float ≤ RMS loss limit</span>`;
+        }
+        if (!off && a.v13_status_hint) {
+          st += ` · <span style="color:var(--gold);font-size:.72rem">${esc(a.v13_status_hint)}</span>`;
+        } else if (!off && a.v13_config_ready === false) {
+          st += ` · <span style="color:var(--red);font-size:.72rem">not configured</span>`;
+        }
+        return `<tr class="${off ? "offline" : ""}">
+          <td><b>${esc(a.label || name)}</b>${sub}${err}</td>
+          <td style="font-family:var(--mono);font-size:.8rem">${esc(a.host)}</td>
+          <td class="num">${fmtBalInrHtml(a.balance)}</td>
+          <td class="num ${clsPnL(a.floating)}">${fmtMoney(a.floating)}</td>
+          <td class="num ${clsPnL(a.closed_today)}">${fmtTodayUsdInrHtml(a.closed_today)}</td>
+          <td class="num">${a.positions_count ?? 0}</td>
+          <td>${st}</td>
+          <td>${hedgeBtns}</td>
+        </tr>`;
+      }).join("");
+      $("acctBody").querySelectorAll("[data-hedge-lock]").forEach((btn) => {
+        btn.addEventListener("click", () => hedgeLockOne(btn.getAttribute("data-hedge-lock")));
+      });
+      $("acctBody").querySelectorAll("[data-hedge-resume-keep]").forEach((btn) => {
+        btn.addEventListener("click", () => hedgeResumeOne(btn.getAttribute("data-hedge-resume-keep"), true));
+      });
+      $("acctBody").querySelectorAll("[data-hedge-resume-close]").forEach((btn) => {
+        btn.addEventListener("click", () => hedgeResumeOne(btn.getAttribute("data-hedge-resume-close"), false));
+      });
+      $("acctBody").querySelectorAll("[data-v13-stop]").forEach((btn) => {
+        btn.addEventListener("click", () => v13StopOne(btn.getAttribute("data-v13-stop")));
+      });
+    }
+
+    async function hedgeApi(path, body) {
+      const key = adminKey();
+      if (!key) {
+        alert("Set admin key in Settings tab first.");
+        return null;
+      }
+      const res = await fetch(accumUrl(path), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Admin-Key": key },
+        body: body ? JSON.stringify(body) : "{}",
+      });
+      return res.json();
+    }
+
+    async function hedgeLockOne(id) {
+      const data = await hedgeApi(`/api/servers/${encodeURIComponent(id)}/hedge-lock`);
+      if (data && !data.ok) alert((data.data && data.data.error) || data.error || "Hedge lock failed");
+    }
+
+    async function hedgeResumeOne(id, keepHedge) {
+      const body = keepHedge ? { keep_hedge: true } : { close_hedge: true };
+      const data = await hedgeApi(`/api/servers/${encodeURIComponent(id)}/hedge-resume`, body);
+      if (data && !data.ok) alert((data.data && data.data.error) || data.error || "Resume failed");
+    }
+
+    async function hedgeLockAll() {
+      const data = await hedgeApi("/api/hedge/lock-all");
+      if (data) alert(`Hedge lock: ${data.success}/${data.total} OK`);
+    }
+
+    async function hedgeResumeAll(keepHedge) {
+      const body = keepHedge ? { keep_hedge: true } : { close_hedge: true };
+      const data = await hedgeApi("/api/hedge/resume-all", body);
+      if (data) {
+        const mode = keepHedge ? "keep hedge" : "close hedge";
+        alert(`Resume (${mode}): ${data.success}/${data.total} OK`);
+      }
+    }
+
+    async function v13StopOne(id) {
+      if (!confirm("Stop V1.3 on this VPS? (drain — finish grid, no new setups)")) return;
+      const data = await hedgeApi(`/api/servers/${encodeURIComponent(id)}/v13-stop`);
+      if (!data) return;
+      if (!data.ok) alert((data.data && data.data.error) || data.error || "Stop failed");
+    }
+
+    function updateBackendRulesBanner(hedge, rms) {
+      const hint = $("v13ToolbarHint");
+      if (!hint) return;
+      const parts = [];
+      if (hedge && hedge.enabled) {
+        parts.push(`Hedge profit ≥ $${hedge.profit_threshold_usd}`);
+      }
+      if (hedge && hedge.loss_enabled) {
+        parts.push(`Hedge loss ≥ $${hedge.loss_threshold_usd} (≤ −$${hedge.loss_threshold_usd})`);
+      }
+      if (hedge && (hedge.enabled || hedge.loss_enabled)) {
+        parts.push(`resume ${hedge.resume_after_minutes}m`);
+      }
+      if (rms && rms.enabled) {
+        parts.push(`RMS: drain at float ≤ −$${rms.loss_threshold_usd}, restart ${rms.resume_after_minutes}m`);
+      }
+      if (parts.length) hint.textContent = parts.join(" · ") + " (6060 backend)";
+    }
+
+    async function loadAutoHedgeSettings() {
+      try {
+        const res = await fetch(accumUrl("/api/auto-hedge"));
+        const data = await res.json();
+        const c = data.config || {};
+        $("ahEnabled").checked = !!c.enabled;
+        $("ahThreshold").value = c.profit_threshold_usd ?? 500;
+        $("ahLossEnabled").checked = !!c.loss_enabled;
+        $("ahLossThreshold").value = c.loss_threshold_usd ?? 500;
+        $("ahResumeMin").value = c.resume_after_minutes ?? 15;
+        $("ahResumeMode").value = c.resume_close_hedge ? "close" : "keep";
+        $("ahV13Off").checked = c.hedge_when_v13_off !== false;
+      } catch (_) {}
+    }
+
+    async function loadRmsSettings() {
+      try {
+        const res = await fetch(accumUrl("/api/rms"));
+        const data = await res.json();
+        const c = data.config || {};
+        $("rmsEnabled").checked = !!c.enabled;
+        $("rmsLossUsd").value = c.loss_threshold_usd ?? 50;
+        $("rmsResumeMin").value = c.resume_after_minutes ?? 15;
+        $("rmsV13Off").checked = !!c.drain_when_v13_off;
+      } catch (_) {}
+    }
+
+    async function saveRmsSettings() {
+      const key = adminKey();
+      if (!key) {
+        $("rmsMsg").textContent = "Enter admin key above first.";
+        return;
+      }
+      localStorage.setItem(ADMIN_KEY_STORAGE, key);
+      const body = {
+        enabled: $("rmsEnabled").checked,
+        loss_threshold_usd: parseFloat($("rmsLossUsd").value) || 50,
+        resume_after_minutes: parseInt($("rmsResumeMin").value, 10) || 15,
+        drain_when_v13_off: $("rmsV13Off").checked,
+      };
+      const res = await fetch(accumUrl("/api/rms"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Admin-Key": key },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      $("rmsMsg").textContent = res.ok ? "RMS rules saved on server." : (data.error || "Save failed");
+    }
+
+    async function loadPnlSoundSettings() {
+      try {
+        const res = await fetch(accumUrl("/api/pnl-sound"));
+        const data = await res.json();
+        if (data.config) {
+          $("psVolume").value = data.config.volume ?? 0.12;
+          pnlSoundSlotDraft = (data.config.slots || defaultPnlSoundSlots()).map((s) => ({ ...s }));
+          renderPnlSoundSlotsEditor();
+          PnlSoundAlert.setConfig(data.config, true);
+        }
+      } catch (_) {
+        pnlSoundSlotDraft = defaultPnlSoundSlots();
+        renderPnlSoundSlotsEditor();
+      }
+    }
+
+    function addPnlSoundSlot() {
+      pnlSoundSlotDraft.push({
+        id: `slot-${Date.now()}`,
+        label: "",
+        float_min: null,
+        float_max: null,
+        beep_sec: 0,
+        every_sec: 5,
+        hz: 880,
+      });
+      renderPnlSoundSlotsEditor();
+    }
+
+    async function savePnlSoundSettings() {
+      const key = adminKey();
+      if (!key) {
+        $("pnlSoundSettingsMsg").textContent = "Enter admin key above first.";
+        return;
+      }
+      localStorage.setItem(ADMIN_KEY_STORAGE, key);
+      const body = {
+        volume: parseFloat($("psVolume").value) || 0.12,
+        slots: collectPnlSoundSlotsFromDom(),
+      };
+      const res = await fetch(accumUrl("/api/pnl-sound"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Admin-Key": key },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (res.ok && data.config) {
+        // Keep table values as typed; server stores the same (matching uses min/max of the two bounds).
+        PnlSoundAlert.setConfig(data.config, true);
+        $("pnlSoundSettingsMsg").textContent = "Sound slots saved on server.";
+      } else {
+        $("pnlSoundSettingsMsg").textContent = data.error || "Save failed";
+      }
+    }
+
+    const WebPushLockScreen = {
+      subscription: null,
+      urlBase64ToUint8Array(base64String) {
+        const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+        const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+        const raw = atob(base64);
+        const out = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+        return out;
+      },
+      canUse() {
+        return window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window;
+      },
+      refreshSecureHint() {
+        const el = $("ppSecureHint");
+        if (!el) return;
+        if (this.canUse()) {
+          el.textContent = "This page is secure (HTTPS) — Web Push can work on this device.";
+          el.style.color = "var(--green)";
+        } else {
+          el.innerHTML =
+            "Web Push needs <b>HTTPS</b> on iPhone. Use a tunnel, e.g. Cloudflare: "
+            + "<code>cloudflared tunnel --url http://127.0.0.1:6060</code> on the EC2 host, "
+            + "then open the <b>https://….trycloudflare.com</b> link and Add to Home Screen.";
+          el.style.color = "var(--gold)";
+        }
+      },
+      async subscribe() {
+        if (!this.canUse()) {
+          throw new Error("Need HTTPS + Safari 16.4+ (Add to Home Screen on iPhone).");
+        }
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") throw new Error("Notifications blocked — enable in iOS Settings → Notifications.");
+        const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+        try {
+          await reg.update();
+        } catch (_) {}
+        await navigator.serviceWorker.ready;
+        const vRes = await fetch(accumUrl("/api/pnl-push/vapid-public"));
+        const vData = await vRes.json();
+        if (!vData.ok || !vData.publicKey) throw new Error(vData.error || "Server Web Push not ready");
+        const sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: this.urlBase64ToUint8Array(vData.publicKey),
+        });
+        const sRes = await fetch(accumUrl("/api/pnl-push/subscribe"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ subscription: sub.toJSON() }),
+        });
+        const sData = await sRes.json();
+        if (!sRes.ok || !sData.ok) throw new Error(sData.error || "Subscribe failed");
+        this.subscription = sub;
+        if ($("ppEnabled")) $("ppEnabled").checked = true;
+        updatePnlPushStatusLine(sData.status);
+        return sub;
+      },
+      async unsubscribeLocal() {
+        if (!this.canUse()) return;
+        const reg = await navigator.serviceWorker.getRegistration("/");
+        if (!reg) return;
+        const sub = await reg.pushManager.getSubscription();
+        if (!sub) return;
+        const endpoint = sub.endpoint;
+        await fetch(accumUrl("/api/pnl-push/unsubscribe"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ endpoint }),
+        });
+        await sub.unsubscribe();
+        this.subscription = null;
+      },
+    };
+
+    const PnlBackgroundKeepalive = {
+      ctx: null,
+      osc: null,
+      running: false,
+      start() {
+        if (this.running) return;
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          this.ctx = new Ctx();
+          this.osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          g.gain.value = 0.0001;
+          this.osc.connect(g);
+          g.connect(this.ctx.destination);
+          this.osc.start();
+          this.running = true;
+        } catch (_) {}
+      },
+      stop() {
+        try {
+          if (this.osc) this.osc.stop();
+        } catch (_) {}
+        this.osc = null;
+        if (this.ctx) this.ctx.close().catch(() => {});
+        this.ctx = null;
+        this.running = false;
+      },
+    };
+
+    function renderPushEventsEditor() {
+      const body = $("pushEventsBody");
+      if (!body) return;
+      body.innerHTML = pushEventsDraft.map((lev, idx) => `
+        <tr>
+          <td><input type="text" data-pe-id="${idx}" value="${esc(lev.id || "")}" style="width:3rem" /></td>
+          <td><input type="number" step="1" data-pe-thr="${idx}" value="${lev.threshold_usd ?? ""}" /></td>
+          <td><input type="text" data-pe-title="${idx}" value="${esc(lev.title || "")}" class="comment-in" /></td>
+          <td><input type="text" data-pe-body="${idx}" value="${esc(lev.body || "")}" class="comment-in" style="min-width:14rem" /></td>
+        </tr>`).join("");
+    }
+
+    function collectPushEventsFromDom() {
+      const body = $("pushEventsBody");
+      if (!body) return pushEventsDraft;
+      return pushEventsDraft.map((lev, idx) => ({
+        id: (body.querySelector(`[data-pe-id="${idx}"]`)?.value || lev.id || `L${idx + 1}`).trim(),
+        threshold_usd: parseFloat(body.querySelector(`[data-pe-thr="${idx}"]`)?.value) || 0,
+        title: (body.querySelector(`[data-pe-title="${idx}"]`)?.value || lev.title || "").trim(),
+        body: (body.querySelector(`[data-pe-body="${idx}"]`)?.value || lev.body || "").trim(),
+      }));
+    }
+
+    async function loadPushEventsSettings() {
+      try {
+        const res = await fetch(accumUrl("/api/pnl-push-events"));
+        const data = await res.json();
+        const c = data.config || {};
+        if ($("peEnabled")) $("peEnabled").checked = c.enabled !== false;
+        if ($("peStableMax")) $("peStableMax").value = c.stable_max_float_usd ?? -3;
+        if ($("peStableHold")) $("peStableHold").value = c.stable_hold_sec ?? 3;
+        if ($("peStableBody")) $("peStableBody").value = c.stable_body || "EQUITY IS STABLE NOW!!";
+        if ($("peRipEnabled")) $("peRipEnabled").checked = c.rip_enabled !== false;
+        if ($("peRipBal")) $("peRipBal").value = c.rip_balance_max_usd ?? 0;
+        pushEventsDraft = (c.levels && c.levels.length ? c.levels : defaultPushEventLevels()).map((x) => ({ ...x }));
+        renderPushEventsEditor();
+        const st = data.state || {};
+        const msg = $("pushEventsMsg");
+        if (msg && st.fired_levels && st.fired_levels.length) {
+          msg.textContent = `Armed: waiting · already fired this cycle: ${st.fired_levels.join(", ")}`;
+        }
+      } catch (_) {
+        pushEventsDraft = defaultPushEventLevels();
+        renderPushEventsEditor();
+      }
+    }
+
+    async function savePushEventsSettings() {
+      const key = adminKey();
+      if (!key) {
+        $("pushEventsMsg").textContent = "Enter admin key above first.";
+        return;
+      }
+      localStorage.setItem(ADMIN_KEY_STORAGE, key);
+      const body = {
+        enabled: !!$("peEnabled")?.checked,
+        stable_max_float_usd: parseFloat($("peStableMax")?.value) || -3,
+        stable_hold_sec: parseFloat($("peStableHold")?.value) || 3,
+        stable_title: "AlphaFX",
+        stable_body: ($("peStableBody")?.value || "EQUITY IS STABLE NOW!!").trim(),
+        rip_enabled: !!$("peRipEnabled")?.checked,
+        rip_balance_max_usd: parseFloat($("peRipBal")?.value) || 0,
+        levels: collectPushEventsFromDom(),
+      };
+      const res = await fetch(accumUrl("/api/pnl-push-events"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Admin-Key": key },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      $("pushEventsMsg").textContent = res.ok ? "Push events saved on server." : (data.error || "Save failed");
+    }
+
+    async function resetPushEventState() {
+      const key = adminKey();
+      if (!key) {
+        $("pushEventsMsg").textContent = "Enter admin key above first.";
+        return;
+      }
+      const res = await fetch(accumUrl("/api/pnl-push-events/reset-state"), {
+        method: "POST",
+        headers: { "X-Admin-Key": key },
+      });
+      const data = await res.json();
+      $("pushEventsMsg").textContent = res.ok ? "Fired state cleared — L1–L5 can fire again." : (data.error || "Failed");
+    }
+
+    async function loadPnlPushSettings() {
+      WebPushLockScreen.refreshSecureHint();
+      try {
+        const res = await fetch(accumUrl("/api/pnl-push"));
+        const data = await res.json();
+        const c = data.config || {};
+        $("ppEnabled").checked = !!c.enabled;
+        updatePnlPushStatusLine(data.status);
+      } catch (_) {}
+    }
+
+    function updatePnlPushStatusLine(st) {
+      const el = $("pnlPushSettingsMsg");
+      if (!el || !st) return;
+      if (st.enabled && st.web_push_devices > 0) {
+        el.textContent =
+          `Push ON · ${st.web_push_devices} phone(s) · L1–L5 / stable / RIP rules`;
+      } else if (st.enabled) {
+        el.textContent = "Server ON — tap Enable lock-screen alerts on your phone (HTTPS required).";
+      }
+    }
+
+    async function savePnlPushSettings() {
+      const key = adminKey();
+      if (!key) {
+        $("pnlPushSettingsMsg").textContent = "Enter admin key above first.";
+        return;
+      }
+      localStorage.setItem(ADMIN_KEY_STORAGE, key);
+      const body = { enabled: $("ppEnabled").checked };
+      const res = await fetch(accumUrl("/api/pnl-push"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Admin-Key": key },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        updatePnlPushStatusLine(data.status);
+        $("pnlPushSettingsMsg").textContent = body.enabled
+          ? "Saved — server will push when slots match."
+          : "Saved — server alerts disabled.";
+      } else {
+        $("pnlPushSettingsMsg").textContent = data.error || "Save failed";
+      }
+    }
+
+    async function enableWebPushOnThisDevice() {
+      $("pnlPushSettingsMsg").textContent = "Requesting permission…";
+      try {
+        await WebPushLockScreen.subscribe();
+        $("pnlPushSettingsMsg").textContent =
+          "This phone is subscribed — lock-screen notifications will use your sound slots.";
+      } catch (err) {
+        $("pnlPushSettingsMsg").textContent = err.message || String(err);
+      }
+    }
+
+    async function disableWebPushOnThisDevice() {
+      try {
+        await WebPushLockScreen.unsubscribeLocal();
+        $("pnlPushSettingsMsg").textContent = "This phone unsubscribed.";
+        loadPnlPushSettings();
+      } catch (err) {
+        $("pnlPushSettingsMsg").textContent = err.message || String(err);
+      }
+    }
+
+    async function testPnlPush() {
+      const key = adminKey();
+      if (!key) {
+        $("pnlPushSettingsMsg").textContent = "Enter admin key above first.";
+        return;
+      }
+      const res = await fetch(accumUrl("/api/pnl-push/test"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Admin-Key": key },
+      });
+      const data = await res.json();
+      $("pnlPushSettingsMsg").textContent = data.ok
+        ? `Test sent (${data.channel || "push"}) — check lock screen.`
+        : (data.error || "Test failed");
+    }
+
+    async function saveAutoHedgeSettings() {
+      const msgEl = $("autoHedgeMsg");
+      if (!msgEl) return;
+      const key = adminKey();
+      if (!key) {
+        msgEl.textContent = "Enter Admin key at the top of Settings first (default: alphafx-accum-admin).";
+        return;
+      }
+      localStorage.setItem(ADMIN_KEY_STORAGE, key);
+      msgEl.textContent = "Saving…";
+      try {
+        const resumeEl = $("ahResumeMode");
+        const body = {
+          enabled: !!$("ahEnabled")?.checked,
+          profit_threshold_usd: parseFloat($("ahThreshold")?.value) || 500,
+          loss_enabled: !!$("ahLossEnabled")?.checked,
+          loss_threshold_usd: parseFloat($("ahLossThreshold")?.value) || 500,
+          resume_after_minutes: parseInt($("ahResumeMin")?.value, 10) || 15,
+          resume_close_hedge: resumeEl ? resumeEl.value === "close" : false,
+          hedge_when_v13_off: !!$("ahV13Off")?.checked,
+        };
+        const res = await fetch(accumUrl("/api/auto-hedge"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Admin-Key": key },
+          body: JSON.stringify(body),
+        });
+        let data = {};
+        try {
+          data = await res.json();
+        } catch (_) {
+          data = {};
+        }
+        if (res.status === 401) {
+          msgEl.textContent = "Unauthorized — wrong Admin key. Try: alphafx-accum-admin";
+          return;
+        }
+        if (!res.ok || !data.config) {
+          msgEl.textContent = data.error || `Save failed (HTTP ${res.status})`;
+          return;
+        }
+        const c = data.config;
+        const on = [];
+        if (c.enabled) on.push(`profit ≥ $${c.profit_threshold_usd}`);
+        if (c.loss_enabled) on.push(`loss ≥ $${c.loss_threshold_usd}`);
+        const rmode = c.resume_close_hedge ? "close hedge on resume" : "keep hedge on resume";
+        msgEl.textContent = on.length
+          ? `Saved — backend ON: ${on.join(", ")} · ${rmode}`
+          : `Saved — backend OFF (enable profit or loss above) · ${rmode}`;
+      } catch (err) {
+        msgEl.textContent = `Save error: ${err.message || err}`;
+      }
+    }
+
+    function updateV13Toolbar(accounts) {
+      const online = (accounts || []).filter((a) => a.online);
+      const anyRunning = online.some((a) => a.v13_orchestrator || a.v14_orchestrator);
+      const anyReady = online.some((a) => a.v13_config_ready !== false || a.v14_config_ready !== false);
+      const anyV14 = online.some((a) => a.v14_orchestrator);
+      const stopBtn = $("btnV13StopAll");
+      const stopCloseBtn = $("btnV13StopCloseAll");
+      const startBtn = $("btnV13StartAll");
+      if (stopBtn) {
+        stopBtn.disabled = false;
+        stopBtn.title = anyRunning
+          ? "V1.3 running — drain stop (finish grid, no new setups)"
+          : "Set drain on all VPS (orchestrator may already be off)";
+      }
+      if (stopCloseBtn) {
+        stopCloseBtn.disabled = false;
+        stopCloseBtn.title = "Stop V1.3 and close basket immediately on all VPS";
+      }
+      if (startBtn) {
+        startBtn.disabled = !online.length || !anyReady;
+        startBtn.title = !online.length
+          ? "Add a VPS in Settings"
+          : !anyReady
+            ? "Save V1.3 settings on 9090 per VPS first"
+            : "Start V1.3 on all online VPS (saved config)";
+      }
+      const hint = $("v13ToolbarHint");
+      if (hint) {
+        if (anyRunning) {
+          hint.textContent = anyV14
+            ? "V1.3/V1.4 running on VPS · Stop all = drain both versions"
+            : "V1.3 running on at least one VPS · Stop = drain (no new grids)";
+        } else if (online.length && anyReady) {
+          hint.textContent = "Ready to start · Admin key required in Settings for Start/Stop/Hedge";
+        } else {
+          hint.innerHTML =
+            'Start needs <a href="/manager/" target="_blank" rel="noopener" style="color:var(--gold)">Manager — Save settings</a> first · Admin key in Settings tab';
+        }
+      }
+    }
+
+    async function v13StopAll() {
+      if (!confirm("Stop V1.3 on ALL VPS? Current grids finish; no new HA setups.")) return;
+      const data = await hedgeApi("/api/v13/stop-all");
+      if (!data) return;
+      if (!data.ok && data.error === "unauthorized") {
+        alert("Set admin key in Settings tab (ACCUM_ADMIN_KEY on EC2).");
+        return;
+      }
+      alert(`Stop (drain): ${data.success}/${data.total} OK`);
+    }
+
+    async function v13StopCloseAll() {
+      if (!confirm("Stop V1.3 AND close baskets on ALL VPS immediately?")) return;
+      const data = await hedgeApi("/api/v13/stop-all-close");
+      if (!data) return;
+      if (!data.ok && data.error === "unauthorized") {
+        alert("Set admin key in Settings tab (ACCUM_ADMIN_KEY on EC2).");
+        return;
+      }
+      alert(`Stop & close: ${data.success}/${data.total} OK`);
+    }
+
+    async function v14StartAll() {
+      const data = await hedgeApi("/api/v14/start-all");
+      if (!data) return;
+      let msg = `Start V1.4: ${data.success}/${data.total} OK`;
+      if (data.not_configured) {
+        msg += `\n\n${data.not_configured} not configured — open Manager, V1.4 card, Save settings, then retry.`;
+      }
+      if (data.hint) msg += `\n\n${data.hint}`;
+      alert(msg);
+      fetch(accumUrl("/api/snapshot"))
+        .then((r) => r.json())
+        .then(applySnapshot)
+        .catch(() => {});
+    }
+
+    async function v13StartAll() {
+      const data = await hedgeApi("/api/v13/start-all");
+      if (!data) return;
+      let msg = `Start V1.3: ${data.success}/${data.total} OK`;
+      if (data.not_configured) {
+        msg += `\n\n${data.not_configured} not configured — open 9090, V1.3 card, Save settings, then retry.`;
+        if (data.hint) msg += `\n${data.hint}`;
+      }
+      alert(msg);
+    }
+
+    function adminKey() {
+      return ($("adminKey").value || localStorage.getItem(ADMIN_KEY_STORAGE) || "").trim();
+    }
+
+    async function loadServerList() {
+      const res = await fetch(accumUrl("/api/servers"));
+      const data = await res.json();
+      const list = data.servers || [];
+      if (!list.length) {
+        $("serverList").innerHTML = '<p class="hint">No servers yet.</p>';
+        return;
+      }
+      $("serverList").innerHTML = list.map((s) =>
+        `<div class="server-row">
+          <div><b>${esc(s.label)}</b><br><code>${esc(s.host)}</code></div>
+          <button type="button" class="btn-ghost" data-remove="${esc(s.id)}">Remove</button>
+        </div>`
+      ).join("");
+      $("serverList").querySelectorAll("[data-remove]").forEach((btn) => {
+        btn.addEventListener("click", () => removeServer(btn.getAttribute("data-remove")));
+      });
+    }
+
+    async function addServer() {
+      const host = $("newHost").value.trim();
+      if (!host) {
+        $("settingsMsg").textContent = "Enter server address.";
+        return;
+      }
+      const key = adminKey();
+      if (!key) {
+        $("settingsMsg").textContent = "Enter admin key (ACCUM_ADMIN_KEY on EC2).";
+        return;
+      }
+      localStorage.setItem(ADMIN_KEY_STORAGE, key);
+      const body = {
+        host,
+        label: $("newLabel").value.trim(),
+        api_key: $("newApiKey").value.trim() || undefined,
+      };
+      const res = await fetch(accumUrl("/api/servers"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Admin-Key": key },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        $("settingsMsg").textContent = data.error || "Add failed";
+        return;
+      }
+      $("newHost").value = "";
+      $("newLabel").value = "";
+      $("settingsMsg").textContent = "Added " + (data.server?.host || host);
+      loadServerList();
+    }
+
+    async function removeServer(id) {
+      const key = adminKey();
+      if (!key) return;
+      const res = await fetch(accumUrl("/api/servers/" + encodeURIComponent(id)), {
+        method: "DELETE",
+        headers: { "X-Admin-Key": key },
+      });
+      const data = await res.json();
+      $("settingsMsg").textContent = res.ok ? "Removed." : (data.error || "Remove failed");
+      loadServerList();
+    }
+
+    document.querySelectorAll(".tabs button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tabs button").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        const tab = btn.dataset.tab;
+        $(tab === "settings" ? "panelSettings" : "panelDashboard").classList.add("active");
+        if (tab === "settings") {
+          loadServerList();
+          loadAutoHedgeSettings();
+          loadRmsSettings();
+          loadPnlSoundSettings();
+          loadPushEventsSettings();
+          loadPnlPushSettings();
+        }
+      });
+    });
+
+    $("btnAdd").addEventListener("click", addServer);
+    $("btnSaveAutoHedge").addEventListener("click", saveAutoHedgeSettings);
+    $("btnSaveRms").addEventListener("click", saveRmsSettings);
+    $("btnSavePnlSound").addEventListener("click", savePnlSoundSettings);
+    $("btnSavePnlPush").addEventListener("click", savePnlPushSettings);
+    $("btnSavePushEvents").addEventListener("click", savePushEventsSettings);
+    $("btnResetPushEventState").addEventListener("click", resetPushEventState);
+    $("btnPeDefaults").addEventListener("click", () => {
+      pushEventsDraft = defaultPushEventLevels();
+      renderPushEventsEditor();
+      $("pushEventsMsg").textContent = "Defaults loaded — click Save push events to write server.";
+    });
+    $("btnEnableWebPush").addEventListener("click", enableWebPushOnThisDevice);
+    $("btnDisableWebPush").addEventListener("click", disableWebPushOnThisDevice);
+    $("btnPnlPushTest").addEventListener("click", testPnlPush);
+    $("btnAddPnlSoundSlot").addEventListener("click", addPnlSoundSlot);
+    loadAutoHedgeSettings();
+    loadRmsSettings();
+    loadPnlSoundSettings();
+    loadPushEventsSettings();
+    loadPnlPushSettings();
+    $("btnV13StartAll").addEventListener("click", v13StartAll);
+    $("btnV14StartAll").addEventListener("click", v14StartAll);
+    $("btnV13StopAll").addEventListener("click", v13StopAll);
+    $("btnV13StopCloseAll").addEventListener("click", v13StopCloseAll);
+    $("btnHedgeLockAll").addEventListener("click", hedgeLockAll);
+    $("btnHedgeResumeKeepAll").addEventListener("click", () => hedgeResumeAll(true));
+    $("btnHedgeResumeCloseAll").addEventListener("click", () => hedgeResumeAll(false));
+    const savedAdmin = localStorage.getItem(ADMIN_KEY_STORAGE);
+    if (savedAdmin) $("adminKey").value = savedAdmin;
+
+    const sock = io({ path: accumUrl("/socket.io"), transports: ["websocket", "polling"] });
+    sock.on("connect", () => {
+      $("wsStatus").textContent = "Live";
+      $("liveDot").classList.add("on");
+    });
+    sock.on("disconnect", () => {
+      $("wsStatus").textContent = "Disconnected";
+      $("liveDot").classList.remove("on");
+    });
+    sock.on("live_snapshot", applySnapshot);
+    sock.on("pnl_history", (h) => FloatingPnlHistory.applyHistoryPayload(h));
+    sock.on("equity_history", (h) => EquityHistory.applyHistoryPayload(h));
+    sock.on("journal_update", (j) => {
+      if (!j || j.ok === false) return;
+      if (dashAccountFilter()) {
+        loadJournalMonth(calYear, calMonth);
+        return;
+      }
+      mergeJournalPayload(j);
+      renderCalendar(j.year === calYear && j.month === calMonth ? j : null);
+    });
+
+    $("dashAccountFilter")?.addEventListener("change", onDashAccountFilterChange);
+    $("dashAccountFilterMain")?.addEventListener("change", onDashAccountFilterChange);
+
+    $("jPrev").addEventListener("click", () => {
+      let m = calMonth - 1, y = calYear;
+      if (m < 1) { m = 12; y--; }
+      loadJournalMonth(y, m);
+    });
+    $("jNext").addEventListener("click", () => {
+      let m = calMonth + 1, y = calYear;
+      if (m > 12) { m = 1; y++; }
+      loadJournalMonth(y, m);
+    });
+    $("jToday").addEventListener("click", () => {
+      const t = istTodayParts();
+      loadJournalMonth(t.y, t.m);
+    });
+
+    document.querySelectorAll("#pnlTimebar [data-pnl-range]").forEach((btn) => {
+      btn.addEventListener("click", () => FloatingPnlHistory.setRange(btn.getAttribute("data-pnl-range")));
+    });
+    $("pnlApplyCustom")?.addEventListener("click", () => FloatingPnlHistory.applyCustomRange());
+    $("pnlShowCombined")?.addEventListener("click", () => FloatingPnlHistory.showCombinedOnly());
+    $("pnlShowAllAccounts")?.addEventListener("click", () => FloatingPnlHistory.showAllAccountsOnly());
+    $("pnlShowCombinedPlus")?.addEventListener("click", () => FloatingPnlHistory.showCombinedPlusEach());
+    $("posFilterAccount")?.addEventListener("change", () => renderOpenPositions(null));
+    $("posFilterSymbol")?.addEventListener("change", () => renderOpenPositions(null));
+
+    document.querySelectorAll("#eqTimebar [data-eq-range]").forEach((btn) => {
+      btn.addEventListener("click", () => EquityHistory.setRange(btn.getAttribute("data-eq-range")));
+    });
+    $("eqApplyCustom")?.addEventListener("click", () => EquityHistory.applyCustomRange());
+    $("eqShowCombined")?.addEventListener("click", () => EquityHistory.showCombinedOnly());
+    $("eqShowAllAccounts")?.addEventListener("click", () => EquityHistory.showAllAccountsOnly());
+    $("eqShowCombinedPlus")?.addEventListener("click", () => EquityHistory.showCombinedPlusEach());
+    $("eqMetricEquity")?.addEventListener("change", (e) => EquityHistory.setMetric("equity", e.target.checked));
+    $("eqMetricBalance")?.addEventListener("change", (e) => EquityHistory.setMetric("balance", e.target.checked));
+
+    FloatingPnlHistory.loadFromServer();
+    FloatingPnlHistory.scheduleRender();
+    EquityHistory.loadFromServer();
+    EquityHistory.scheduleRender();
+    PnlSoundAlert.loadPref();
+    $("pnlSoundEnabled").addEventListener("change", (e) => {
+      PnlSoundAlert.setEnabled(e.target.checked);
+      if (e.target.checked) PnlSoundAlert.unlockFromUserGesture();
+    });
+    const bgPref = localStorage.getItem("alphafx_pnl_bg_keepalive") === "1";
+    if ($("pnlBgKeepalive")) {
+      $("pnlBgKeepalive").checked = bgPref;
+      if (bgPref) PnlBackgroundKeepalive.start();
+      $("pnlBgKeepalive").addEventListener("change", (e) => {
+        localStorage.setItem("alphafx_pnl_bg_keepalive", e.target.checked ? "1" : "0");
+        if (e.target.checked) {
+          PnlBackgroundKeepalive.start();
+          PnlSoundAlert.unlockFromUserGesture();
+        } else PnlBackgroundKeepalive.stop();
+      });
+    }
+    WebPushLockScreen.refreshSecureHint();
+    document.body.addEventListener(
+      "click",
+      () => PnlSoundAlert.unlockFromUserGesture(),
+      { once: true }
+    );
+    const t0 = istTodayParts();
+    calYear = t0.y;
+    calMonth = t0.m;
+    try {
+      if (localStorage.getItem(DASH_ACCOUNT_FILTER_KEY) !== null) {
+        setDashAccountFilterValue(localStorage.getItem(DASH_ACCOUNT_FILTER_KEY) || "");
+      }
+    } catch (_) {}
+    fetch(accumUrl("/api/snapshot"))
+      .then((r) => r.json())
+      .then((s) => {
+        applySnapshot(s);
+        return loadJournalMonth(calYear, calMonth);
+      })
+      .catch(() => loadJournalMonth(t0.y, t0.m));
+    loadServerList();
+  </script>
+</body>
+</html>

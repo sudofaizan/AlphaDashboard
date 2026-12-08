@@ -1,0 +1,15 @@
+services:
+  home:
+    image: dexterquazi/alphafx:home
+    build: .
+    ports:
+      - "6060:80"
+    environment:
+      ACCUM_ADMIN_KEY: ${ACCUM_ADMIN_KEY:-alphafx-accum-admin}
+      ACCUM_VAPID_SUBJECT: ${ACCUM_VAPID_SUBJECT:-mailto:admin@alphafx.org}
+    volumes:
+      - home_data:/data
+    restart: unless-stopped
+
+volumes:
+  home_data:

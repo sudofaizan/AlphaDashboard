@@ -1,0 +1,11 @@
+{
+  "servers": [
+    {
+      "id": "example-uuid",
+      "host": "http://54.254.196.170:8082",
+      "label": "My VPS",
+      "api_key": "alphafx",
+      "added_at": "2026-01-01T00:00:00Z"
+    }
+  ]
+}
